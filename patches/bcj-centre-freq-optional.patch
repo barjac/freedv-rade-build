@@ -432,7 +432,7 @@ index 7080ebdbb..39e658e23 100644
          /* Time-Out Timer options */
          wxCheckBox    *m_ckboxTOTTimerEnabled;
 diff --git a/src/gui/dialogs/freedv_reporter.cpp b/src/gui/dialogs/freedv_reporter.cpp
-index 6e6943f55..4dffc9d43 100644
+index 6e6943f55..0b21847bb 100644
 --- a/src/gui/dialogs/freedv_reporter.cpp
 +++ b/src/gui/dialogs/freedv_reporter.cpp
 @@ -66,11 +66,14 @@ extern std::atomic<int> g_analog;
@@ -518,6 +518,15 @@ index 6e6943f55..4dffc9d43 100644
          case TX_MODE_COL:
              colName = _("Mode");
              minWidth = 65;
+@@ -207,7 +200,7 @@ void FreeDVReporterDialog::createColumn_(int col, bool visible)
+     }
+     auto renderer = colObj->GetRenderer();
+     renderer->SetAlignment(alignment);
+-    if (col == SNR_COL)
++    if (col == SNR_COL || col == CENTRE_FREQUENCY_COL)
+         colObj->SetAlignment(wxALIGN_RIGHT);
+     if (ellipsize)
+     {
 @@ -298,7 +291,17 @@ FreeDVReporterDialog::FreeDVReporterDialog(wxWindow* parent, wxWindowID id, cons
                  {
                      if (presentIndices.find(index) == presentIndices.end())
