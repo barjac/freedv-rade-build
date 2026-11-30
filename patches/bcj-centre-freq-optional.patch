@@ -432,7 +432,7 @@ index 7080ebdbb..39e658e23 100644
          /* Time-Out Timer options */
          wxCheckBox    *m_ckboxTOTTimerEnabled;
 diff --git a/src/gui/dialogs/freedv_reporter.cpp b/src/gui/dialogs/freedv_reporter.cpp
-index 6e6943f55..dc573f507 100644
+index 6e6943f55..4dffc9d43 100644
 --- a/src/gui/dialogs/freedv_reporter.cpp
 +++ b/src/gui/dialogs/freedv_reporter.cpp
 @@ -66,11 +66,14 @@ extern std::atomic<int> g_analog;
@@ -505,19 +505,20 @@ index 6e6943f55..dc573f507 100644
  }
  
  void FreeDVReporterDialog::createColumn_(int col, bool visible)
-@@ -153,6 +140,11 @@ void FreeDVReporterDialog::createColumn_(int col, bool visible)
+@@ -153,6 +140,12 @@ void FreeDVReporterDialog::createColumn_(int col, bool visible)
              minWidth = 60;
              alignment = wxALIGN_RIGHT | wxALIGN_CENTRE_VERTICAL;
              break;
 +        case CENTRE_FREQUENCY_COL:
-+            colName = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz ? _("Center kHz") : _("Center MHz");
++            // TRANSLATORS: Abbreviation of "Center" (centre frequency).
++            colName = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz ? _("Ctr kHz") : _("Ctr MHz");
 +            minWidth = 60;
 +            alignment = wxALIGN_RIGHT | wxALIGN_CENTRE_VERTICAL;
 +            break;
          case TX_MODE_COL:
              colName = _("Mode");
              minWidth = 65;
-@@ -298,7 +290,17 @@ FreeDVReporterDialog::FreeDVReporterDialog(wxWindow* parent, wxWindowID id, cons
+@@ -298,7 +291,17 @@ FreeDVReporterDialog::FreeDVReporterDialog(wxWindow* parent, wxWindowID id, cons
                  {
                      if (presentIndices.find(index) == presentIndices.end())
                      {
@@ -536,7 +537,7 @@ index 6e6943f55..dc573f507 100644
                      }
                  }
              }
-@@ -329,6 +331,10 @@ FreeDVReporterDialog::FreeDVReporterDialog(wxWindow* parent, wxWindowID id, cons
+@@ -329,6 +332,10 @@ FreeDVReporterDialog::FreeDVReporterDialog(wxWindow* parent, wxWindowID id, cons
          {
              log_info("Creating col %d", col);
              auto visible = (bool)visibility.at(col);
@@ -547,7 +548,7 @@ index 6e6943f55..dc573f507 100644
              createColumn_(col, visible);
          }
      }
-@@ -476,6 +482,11 @@ FreeDVReporterDialog::FreeDVReporterDialog(wxWindow* parent, wxWindowID id, cons
+@@ -476,6 +483,11 @@ FreeDVReporterDialog::FreeDVReporterDialog(wxWindow* parent, wxWindowID id, cons
          this->Connect(wxID_HIGHEST + 100 + item.first, wxEVT_COMMAND_MENU_SELECTED, wxCommandEventHandler(FreeDVReporterDialog::OnShowColumn));
      }
  
@@ -559,7 +560,7 @@ index 6e6943f55..dc573f507 100644
      std::vector<int> idleLongerThanMinutes { 30, 60, 90, 120 };
      filterMenu_ = new wxMenu();
      idleLongerThanMenu_ = new wxMenu();
-@@ -722,6 +733,12 @@ void FreeDVReporterDialog::stopTrackingPosition()
+@@ -722,6 +734,12 @@ void FreeDVReporterDialog::stopTrackingPosition()
  
  FreeDVReporterDialog::~FreeDVReporterDialog()
  {
@@ -572,17 +573,17 @@ index 6e6943f55..dc573f507 100644
      m_highlightClearTimer->Stop();
      delete m_highlightClearTimer;
      
-@@ -820,6 +837,9 @@ void FreeDVReporterDialog::refreshLayout()
+@@ -820,6 +838,9 @@ void FreeDVReporterDialog::refreshLayout()
      {
          item->SetTitle("MHz");
      }
 +    item = getColumnForModelColId_(CENTRE_FREQUENCY_COL);
-+    item->SetTitle(wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz ? _("Center kHz") : _("Center MHz"));
++    item->SetTitle(wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz ? _("Ctr kHz") : _("Ctr MHz"));
 +    updateCentreFrequencyColumn_();
  
      // Change direction/heading column label based on preferences
      item = getColumnForModelColId_(HEADING_COL);
-@@ -902,6 +922,44 @@ void FreeDVReporterDialog::setReporter(std::shared_ptr<FreeDVReporter> const& re
+@@ -902,6 +923,44 @@ void FreeDVReporterDialog::setReporter(std::shared_ptr<FreeDVReporter> const& re
      }
  }
  
@@ -627,7 +628,7 @@ index 6e6943f55..dc573f507 100644
  void FreeDVReporterDialog::OnShowColumn(wxCommandEvent& event)
  {
      // Invert visibility value
-@@ -1712,25 +1770,19 @@ void FreeDVReporterDialog::OnItemDoubleClick(wxDataViewEvent& event)
+@@ -1712,25 +1771,19 @@ void FreeDVReporterDialog::OnItemDoubleClick(wxDataViewEvent& event)
      {
          FreeDVReporterDataModel* model = (FreeDVReporterDataModel*)spotsDataModel_.get();
          auto frequency = model->getFrequency(event.GetItem());
@@ -654,7 +655,7 @@ index 6e6943f55..dc573f507 100644
                          wxGetApp().appConfiguration.rigControlConfiguration.hamlibUseAnalogModes, 
                          useAnalog));
              }
-@@ -2736,7 +2788,7 @@ bool FreeDVReporterDialog::FreeDVReporterDataModel::getColumnFilter(int col, int
+@@ -2736,7 +2789,7 @@ bool FreeDVReporterDialog::FreeDVReporterDataModel::getColumnFilter(int col, int
  
  bool FreeDVReporterDialog::FreeDVReporterDataModel::isNumericColumn_(int col)
  {
@@ -663,7 +664,7 @@ index 6e6943f55..dc573f507 100644
  }
  
  wxString FreeDVReporterDialog::FreeDVReporterDataModel::getColumnDisplayValue_(ReporterData* data, int col) const
-@@ -2749,6 +2801,7 @@ wxString FreeDVReporterDialog::FreeDVReporterDataModel::getColumnDisplayValue_(R
+@@ -2749,6 +2802,7 @@ wxString FreeDVReporterDialog::FreeDVReporterDataModel::getColumnDisplayValue_(R
          case HEADING_COL:        return data->heading;
          case VERSION_COL:        return data->version;
          case FREQUENCY_COL:      return data->freqString;
@@ -671,7 +672,7 @@ index 6e6943f55..dc573f507 100644
          case TX_MODE_COL:        return data->txMode;
          case STATUS_COL:         return data->status;
          case USER_MESSAGE_COL:   return data->userMessage;
-@@ -2804,6 +2857,10 @@ bool FreeDVReporterDialog::FreeDVReporterDataModel::isFiltered_(ReporterData* da
+@@ -2804,6 +2858,10 @@ bool FreeDVReporterDialog::FreeDVReporterDataModel::isFiltered_(ReporterData* da
          int op = columnFilterOperators_[col];
          if (op == FreeDVReporterDialog::FILTER_NONE) continue;
  
@@ -682,7 +683,7 @@ index 6e6943f55..dc573f507 100644
          wxString filterVal = columnFilterValues_[col];
  
          int cmpResult = 0;
-@@ -2839,6 +2896,11 @@ bool FreeDVReporterDialog::FreeDVReporterDataModel::isFiltered_(ReporterData* da
+@@ -2839,6 +2897,11 @@ bool FreeDVReporterDialog::FreeDVReporterDataModel::isFiltered_(ReporterData* da
                          rowNum = data->frequency / 1000000.0;
                      }
                      break;
@@ -694,7 +695,7 @@ index 6e6943f55..dc573f507 100644
                  default:
                      break;
              }
-@@ -2925,7 +2987,6 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::setReporter(std::shared_ptr<
+@@ -2925,7 +2988,6 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::setReporter(std::shared_ptr<
          reporter_->setOnUserConnectFn(FreeDVReporter::ConnectionDataFn());
          reporter_->setOnUserDisconnectFn(FreeDVReporter::ConnectionDataFn());
          reporter_->setOnFrequencyChangeFn(FreeDVReporter::FrequencyChangeFn());
@@ -702,7 +703,7 @@ index 6e6943f55..dc573f507 100644
          reporter_->setOnTransmitUpdateFn(FreeDVReporter::TxUpdateFn());
          reporter_->setOnReceiveUpdateFn(FreeDVReporter::RxUpdateFn());
  
-@@ -2949,7 +3010,6 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::setReporter(std::shared_ptr<
+@@ -2949,7 +3011,6 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::setReporter(std::shared_ptr<
              reporter_->setOnUserConnectFn(std::bind(&FreeDVReporterDialog::FreeDVReporterDataModel::onUserConnectFn_, this, _1, _2, _3, _4, _5, _6, _7));
              reporter_->setOnUserDisconnectFn(std::bind(&FreeDVReporterDialog::FreeDVReporterDataModel::onUserDisconnectFn_, this, _1, _2, _3, _4, _5, _6, _7));
              reporter_->setOnFrequencyChangeFn(std::bind(&FreeDVReporterDialog::FreeDVReporterDataModel::onFrequencyChangeFn_, this, _1, _2, _3, _4, _5));
@@ -710,7 +711,7 @@ index 6e6943f55..dc573f507 100644
              reporter_->setOnTransmitUpdateFn(std::bind(&FreeDVReporterDialog::FreeDVReporterDataModel::onTransmitUpdateFn_, this, _1, _2, _3, _4, _5, _6, _7));
              reporter_->setOnReceiveUpdateFn(std::bind(&FreeDVReporterDialog::FreeDVReporterDataModel::onReceiveUpdateFn_, this, _1, _2, _3, _4, _5, _6, _7));
  
-@@ -3072,6 +3132,7 @@ int FreeDVReporterDialog::FreeDVReporterDataModel::Compare (const wxDataViewItem
+@@ -3072,6 +3133,7 @@ int FreeDVReporterDialog::FreeDVReporterDataModel::Compare (const wxDataViewItem
              result = leftData->version.CmpNoCase(rightData->version);
              break;
          case FREQUENCY_COL:
@@ -718,7 +719,7 @@ index 6e6943f55..dc573f507 100644
              result = compareNumbers(leftData->frequency, rightData->frequency);
              break;
          case TX_MODE_COL:
-@@ -3324,6 +3385,9 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::GetValue (wxVariant &variant
+@@ -3324,6 +3386,9 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::GetValue (wxVariant &variant
              case FREQUENCY_COL:
                  variant = wxVariant(row->freqString);
                  break;
@@ -728,7 +729,7 @@ index 6e6943f55..dc573f507 100644
              case STATUS_COL:
                  variant = wxVariant(row->status);
                  break;
-@@ -3388,10 +3452,24 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::refreshAllRows()
+@@ -3388,10 +3453,24 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::refreshAllRows()
      	}
  
          bool updated = false;
@@ -754,7 +755,7 @@ index 6e6943f55..dc573f507 100644
  
          // Refresh cardinal vs. degree directions. (There's no direction to
          // or from somewhere that isn't a usable grid square.)
-@@ -3611,6 +3689,7 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::onUserConnectFn_(std::string
+@@ -3611,6 +3690,7 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::onUserConnectFn_(std::string
  
          temp->version = version;
          temp->freqString = parent_->UNKNOWN_STR;
@@ -762,7 +763,7 @@ index 6e6943f55..dc573f507 100644
          temp->userMessage = parent_->UNKNOWN_STR;
          temp->transmitting = false;
          
-@@ -3779,12 +3858,23 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::onFrequencyChangeFn_(std::st
+@@ -3779,12 +3859,23 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::onFrequencyChangeFn_(std::st
                  return;
              }
  
@@ -788,7 +789,7 @@ index 6e6943f55..dc573f507 100644
                  (isSortingColumn_(sortingColumn, LAST_UPDATE_DATE_COL) && iter->second->lastUpdate != lastUpdateTime);
              bool isDataChanged = 
                  (iter->second->frequency != frequencyHz ||
-@@ -3792,6 +3882,7 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::onFrequencyChangeFn_(std::st
+@@ -3792,6 +3883,7 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::onFrequencyChangeFn_(std::st
              
              iter->second->frequency = frequencyHz;
              iter->second->freqString = frequencyString;
@@ -796,7 +797,7 @@ index 6e6943f55..dc573f507 100644
              iter->second->lastUpdate = lastUpdateTime;
  
              if (iter->second->isVisible)
-@@ -3805,39 +3896,6 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::onFrequencyChangeFn_(std::st
+@@ -3805,39 +3897,6 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::onFrequencyChangeFn_(std::st
      fnQueue_.push_back(std::move(handler));
  }
  
