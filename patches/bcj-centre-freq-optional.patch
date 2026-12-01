@@ -12,7 +12,7 @@ index f68ba93af..01cf12f71 100644
               COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/test/gui/test_reporter.py ${scenario})
      set_tests_properties(gui_reporter_${scenario} PROPERTIES LABELS gui SKIP_RETURN_CODE 77)
 diff --git a/USER_MANUAL.md b/USER_MANUAL.md
-index b0e977bf1..da5b282e9 100644
+index 7352b5ada..2076fd1f7 100644
 --- a/USER_MANUAL.md
 +++ b/USER_MANUAL.md
 @@ -433,14 +433,6 @@ also enabled, this frequency will automatically remain in sync with the current
@@ -30,7 +30,7 @@ index b0e977bf1..da5b282e9 100644
  By default, pushing Start sets the radio to the frequency FreeDV last used, and pushing Stop returns the radio to the
  frequency and mode it had before Start. To leave the radio's frequency alone instead (FreeDV shows the radio's current
  frequency on Start, and the radio stays where it is on Stop), uncheck "Save and restore the frequency on start and stop"
-@@ -921,7 +913,6 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
+@@ -922,7 +914,6 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
      * RADE: fill in the missing high frequencies when transmitting with an 8 kHz mic (e.g. a Bluetooth headset). (PR #1614)
      * Settings: apply half duplex and the VOX tone immediately while running, allow changing the PTT key and TX/RX delay, and note which settings take effect the next time FreeDV starts. (PR #1631)
      * Settings: apply every setting while running, restarting the audio or reconnecting to the radio and reporting services as needed, once back on receive. (PR #1632, #1649)
@@ -39,10 +39,10 @@ index b0e977bf1..da5b282e9 100644
      * Fix silence being mixed into the first half second of each transmission, and holes in the signal at its start. (PR #1562)
      * Hamlib/OmniRig: fix the radio sometimes being put back on FreeDV's frequency after being tuned elsewhere just after Start. (PR #1632)
 diff --git a/src/config/ReportingConfiguration.cpp b/src/config/ReportingConfiguration.cpp
-index 4bf520ece..2d3cf8b0b 100644
+index a7ca7de80..6e02f6498 100644
 --- a/src/config/ReportingConfiguration.cpp
 +++ b/src/config/ReportingConfiguration.cpp
-@@ -103,6 +103,7 @@ ReportingConfiguration::ReportingConfiguration()
+@@ -101,6 +101,7 @@ ReportingConfiguration::ReportingConfiguration()
      , freedvReporterMsgRowForegroundColor("/Reporting/FreeDV/MsgRowForegroundColor", "#000000")
          
      , reportingFrequencyAsKhz("/Reporting/FrequencyAsKHz", false)
@@ -50,7 +50,7 @@ index 4bf520ece..2d3cf8b0b 100644
      , reportingDirectionAsCardinal("/Reporting/DirectionAsCardinal", false)
      , csvLogFilePath("/Reporting/CSV/LogFilePath", wxT(""), ConfigChange::RESTARTS_REPORTING)
  {
-@@ -240,6 +241,7 @@ void ReportingConfiguration::load(wxConfigBase* config)
+@@ -247,6 +248,7 @@ void ReportingConfiguration::load(wxConfigBase* config)
      // Note: this needs to be loaded before the frequency list so that
      // we get the values formatted as kHz (if so configured).
      load_(config, reportingFrequencyAsKhz);
@@ -58,7 +58,7 @@ index 4bf520ece..2d3cf8b0b 100644
      
      load_(config, reportingFrequencyList);
      
-@@ -331,6 +333,7 @@ void ReportingConfiguration::save(wxConfigBase* config)
+@@ -338,6 +340,7 @@ void ReportingConfiguration::save(wxConfigBase* config)
      save_(config, useUTCForReporting);
      
      save_(config, reportingFrequencyAsKhz);
@@ -66,8 +66,8 @@ index 4bf520ece..2d3cf8b0b 100644
      save_(config, reportingFrequencyList);
      
      save_(config, manualFrequencyReporting);
-@@ -372,6 +375,21 @@ uint64_t ReportingConfiguration::DisplayedFrequencyToHz(wxString const& text, bo
-     return (uint64_t)std::llround(hz);
+@@ -389,6 +392,21 @@ wxString ReportingConfiguration::ListedFrequency(wxString const& text, bool asKh
+     return asKhz ? wxNumberFormatter::ToString(hz / 1000.0, 1) : wxNumberFormatter::ToString(hz / 1000000.0, 4);
  }
  
 +wxString ReportingConfiguration::HzToDisplayedFrequency(uint64_t hz, bool asKhz)
@@ -89,7 +89,7 @@ index 4bf520ece..2d3cf8b0b 100644
  {
      size_t index = 0;
 diff --git a/src/config/ReportingConfiguration.h b/src/config/ReportingConfiguration.h
-index 963ea5e16..dcf43b31a 100644
+index 9fe6868d7..f37af3d4e 100644
 --- a/src/config/ReportingConfiguration.h
 +++ b/src/config/ReportingConfiguration.h
 @@ -85,6 +85,11 @@ public:
@@ -104,10 +104,10 @@ index 963ea5e16..dcf43b31a 100644
      ConfigurationDataElement<bool> reportingDirectionAsCardinal;
  
      ConfigurationDataElement<wxString> csvLogFilePath;
-@@ -106,6 +111,15 @@ public:
-     // user, or read back from a list of them, goes through this before it
-     // becomes a frequency, rather than having a made-up one cast out of it.
-     static uint64_t DisplayedFrequencyToHz(wxString const& text, bool asKhz);
+@@ -114,6 +119,15 @@ public:
+     // an entry it shows as "0.0000" -- one nothing could select to remove.
+     // Settings and the main window both add to the list through this.
+     static wxString ListedFrequency(wxString const& text, bool asKhz);
 +
 +    // A frequency in Hz written as the frequency list writes it (MHz to 4
 +    // places, or kHz to 1).
@@ -121,7 +121,7 @@ index 963ea5e16..dcf43b31a 100644
  
  #endif // REPORTING_CONFIGURATION_H
 diff --git a/src/config/test/ReportingFrequencyListTest.cpp b/src/config/test/ReportingFrequencyListTest.cpp
-index 7b77c9bc7..316578501 100644
+index d404e2ddd..3eaa13834 100644
 --- a/src/config/test/ReportingFrequencyListTest.cpp
 +++ b/src/config/test/ReportingFrequencyListTest.cpp
 @@ -167,6 +167,31 @@ bool displayedFrequencyToHz()
@@ -156,10 +156,10 @@ index 7b77c9bc7..316578501 100644
  // Only what FreeDV writes loads from the file: anything else written there
  // (a sign, a word, a number too big to be a frequency) is dropped, and digits
  // below 1 Hz are ignored.
-@@ -214,5 +239,7 @@ int main()
-     executeTestCase("nonPositiveEntriesStoreAsZero", nonPositiveEntriesStoreAsZero);
-     executeTestCase("displayedFrequencyToHz", displayedFrequencyToHz);
-     executeTestCase("loadDropsWhatIsNotAFrequency", loadDropsWhatIsNotAFrequency);
+@@ -255,5 +280,7 @@ int main()
+     executeTestCase("loadDropsWhatTheListCannotShow (MHz)", []() { return loadDropsWhatTheListCannotShow(false); });
+     executeTestCase("loadDropsWhatTheListCannotShow (kHz)", []() { return loadDropsWhatTheListCannotShow(true); });
+     executeTestCase("listedFrequency", listedFrequency);
 +    executeTestCase("offsetDisplayedFrequency", offsetDisplayedFrequency);
 +    executeTestCase("hzToDisplayedFrequency", hzToDisplayedFrequency);
      return testResult();
@@ -318,7 +318,7 @@ index 9769edb4d..bdbc9df48 100644
          void        OnDoubleClickCommon(wxMouseEvent& event);
  
 diff --git a/src/gui/dialogs/dlg_options.cpp b/src/gui/dialogs/dlg_options.cpp
-index 7eb85f149..788dfb17a 100644
+index 0eab4be75..3ee757e85 100644
 --- a/src/gui/dialogs/dlg_options.cpp
 +++ b/src/gui/dialogs/dlg_options.cpp
 @@ -749,6 +749,18 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
@@ -1327,7 +1327,7 @@ index e5404e688..fedf818cb 100644
          
          bool isFrequencyControlEnabled_()
 diff --git a/src/ongui.cpp b/src/ongui.cpp
-index b6ff58f92..88f6e3a71 100644
+index 48635da7a..087a06b7d 100644
 --- a/src/ongui.cpp
 +++ b/src/ongui.cpp
 @@ -15,6 +15,7 @@
@@ -1588,8 +1588,8 @@ index b6ff58f92..88f6e3a71 100644
 -
  wxString MainFrame::reportFrequencyListString_(wxString const& text)
  {
-     bool asKhz = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
-@@ -2293,16 +2235,18 @@ wxString MainFrame::reportFrequencyListString_(wxString const& text)
+     return ReportingConfiguration::ListedFrequency(
+@@ -2287,16 +2229,18 @@ wxString MainFrame::reportFrequencyListString_(wxString const& text)
  // predefined list in its place in ascending order, and saves the list.
  void MainFrame::addReportFrequencyToList_(wxString const& freq)
  {
@@ -1611,7 +1611,7 @@ index b6ff58f92..88f6e3a71 100644
      wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyList = list;
      wxGetApp().appConfiguration.save(pConfig);
  
-@@ -2320,7 +2264,7 @@ void MainFrame::OnReportFrequencyContextMenu(wxContextMenuEvent&)
+@@ -2314,7 +2258,7 @@ void MainFrame::OnReportFrequencyContextMenu(wxContextMenuEvent&)
  
      wxString freq = reportFrequencyListString_(m_cboReportFrequency->GetValue());
      auto const& list = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyList.get();
@@ -1620,7 +1620,7 @@ index b6ff58f92..88f6e3a71 100644
      wxString units = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz ? _("kHz") : _("MHz");
  
      wxMenu menu;
-@@ -2395,7 +2339,7 @@ void MainFrame::OnReportFrequencyItemDelete(int item)
+@@ -2389,7 +2333,7 @@ void MainFrame::OnReportFrequencyItemDelete(int item)
          return;
      }
  
@@ -1629,7 +1629,7 @@ index b6ff58f92..88f6e3a71 100644
      auto list = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyList.get();
      auto it = std::find(list.begin(), list.end(), freq);
      if (it != list.end())
-@@ -2410,42 +2354,82 @@ void MainFrame::OnReportFrequencyItemDelete(int item)
+@@ -2404,42 +2348,82 @@ void MainFrame::OnReportFrequencyItemDelete(int item)
  
  void MainFrame::updateReportingFreqList_()
  {
@@ -1678,8 +1678,7 @@ index b6ff58f92..88f6e3a71 100644
 +{
 +    auto offset = wxGetApp().frequencyDisplayOffsetHz();
 +    if (offset == 0)
-     {
--        m_freqBox->SetLabel(_("Radio Freq. (kHz)"));
++    {
 +        return shown;
 +    }
 +    return ReportingConfiguration::OffsetDisplayedFrequency(
@@ -1690,7 +1689,8 @@ index b6ff58f92..88f6e3a71 100644
 +{
 +    bool asKhz = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
 +    if (wxGetApp().showingCentreFrequency())
-+    {
+     {
+-        m_freqBox->SetLabel(_("Radio Freq. (kHz)"));
 +        m_freqBox->SetLabel(asKhz ? _("Center Freq. (kHz)") : _("Center Freq. (MHz)"));
      }
      else
@@ -1735,10 +1735,10 @@ index b6ff58f92..88f6e3a71 100644
  
  void MainFrame::OnResetMicSpkrLevel(wxMouseEvent&)
 diff --git a/src/test_agent.cpp b/src/test_agent.cpp
-index 23fe103e1..b1aa4e490 100644
+index 7c4f91d96..ec19dd5c0 100644
 --- a/src/test_agent.cpp
 +++ b/src/test_agent.cpp
-@@ -1995,6 +1995,7 @@ void TestAgent::commandGetState_(yyjson_val* id)
+@@ -2001,6 +2001,7 @@ void TestAgent::commandGetState_(yyjson_val* id)
      AddString_(doc, reporting, "reportingCallsign", reportingConfig.reportingCallsign.get());
      AddString_(doc, reporting, "reportingGridSquare", reportingConfig.reportingGridSquare.get());
      yyjson_mut_obj_add_uint(doc, reporting, "reportingFrequency", reportingConfig.reportingFrequency.get());
