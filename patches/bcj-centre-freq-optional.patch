@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index c9cf39287..dddba811c 100644
+index c9cf39287..4f515ca61 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -931,7 +931,7 @@ endforeach(scenario)
@@ -7,10 +7,19 @@ index c9cf39287..dddba811c 100644
  # (which is skipped if the public FreeDV Reporter server can't be reached), the
  # Python packages listed in test/gui/freedvtest/reporter.py.
 -foreach(scenario live_view stations sorting sorted_updates updates_while_sorted display_options damaged_layout sort_every_column tied_and_missing_times band_filter column_filters numeric_filters idle_filter columns status_message status_message_flags text_filters saved_filters selection qsy qsy_with_radio row_actions selected_row_then_removed turn_off off_at_start settings_while_running new_callsign window window_position connection_burst frequency_in_khz sideband sideband_follow sideband_manual sideband_analog)
-+foreach(scenario live_view stations sorting sorted_updates updates_while_sorted display_options damaged_layout sort_every_column tied_and_missing_times band_filter column_filters numeric_filters idle_filter columns status_message status_message_flags text_filters saved_filters selection qsy qsy_with_radio row_actions selected_row_then_removed turn_off off_at_start settings_while_running new_callsign window window_position connection_burst frequency_in_khz)
++foreach(scenario live_view stations sorting sorted_updates updates_while_sorted display_options damaged_layout sort_every_column centre_frequency_column tied_and_missing_times band_filter column_filters numeric_filters idle_filter columns status_message status_message_flags text_filters saved_filters selection qsy qsy_with_radio row_actions selected_row_then_removed turn_off off_at_start settings_while_running new_callsign window window_position connection_burst frequency_in_khz)
      add_test(NAME gui_reporter_${scenario}
               COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/test/gui/test_reporter.py ${scenario})
      set_tests_properties(gui_reporter_${scenario} PROPERTIES LABELS gui SKIP_RETURN_CODE 77)
+@@ -947,7 +947,7 @@ if(LINUX)
+     freedv_set_test_pass_criteria(gui_reporter_dark_appearance)
+ endif(LINUX)
+ 
+-foreach(scenario buttons audio audio_tests radio ptt_test rig_control frequency_list frequency_list_from_main_window reporting voice_keyer display modem_and_debugging invalid_numbers invalid_grid_square saved_invalid_grid_square out_of_range_config ptt_key_names auto_start while_running opened_while_running)
++foreach(scenario buttons audio audio_tests radio ptt_test rig_control frequency_list frequency_list_from_main_window reporting voice_keyer display centre_frequency_display modem_and_debugging invalid_numbers invalid_grid_square saved_invalid_grid_square out_of_range_config ptt_key_names auto_start while_running opened_while_running)
+     add_test(NAME gui_settings_${scenario}
+              COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/test/gui/test_settings.py ${scenario})
+     set_tests_properties(gui_settings_${scenario} PROPERTIES LABELS gui SKIP_RETURN_CODE 77)
 diff --git a/USER_MANUAL.md b/USER_MANUAL.md
 index 7352b5ada..005ba9dc2 100644
 --- a/USER_MANUAL.md
@@ -345,7 +354,7 @@ index 76c0936a7..481da3dd4 100644
          void        OnDoubleClickCommon(wxMouseEvent& event);
  
 diff --git a/src/gui/dialogs/dlg_options.cpp b/src/gui/dialogs/dlg_options.cpp
-index 0eab4be75..3ee757e85 100644
+index 0eab4be75..5027e9c0e 100644
 --- a/src/gui/dialogs/dlg_options.cpp
 +++ b/src/gui/dialogs/dlg_options.cpp
 @@ -749,6 +749,18 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
@@ -410,7 +419,22 @@ index 0eab4be75..3ee757e85 100644
          
          /* Plot settings */
          m_cbxNumSpectrumAveraging->SetSelection(editedConfig_.currentSpectrumAveraging);
-@@ -1738,7 +1766,20 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
+@@ -1694,7 +1722,13 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
+             editedConfig_.waterfallColor = 2;
+         }
+         
+-        if (editedConfig_.reportingConfiguration.reportingFrequencyAsKhz)
++        // (Says "center" when the list shows centre frequencies, as set above.)
++        if (freqListOffsetHz_ != 0)
++        {
++            m_labelEnterFreq->SetLabel(editedConfig_.reportingConfiguration.reportingFrequencyAsKhz ?
++                _("Enter center frequency (kHz):") : _("Enter center frequency (MHz):"));
++        }
++        else if (editedConfig_.reportingConfiguration.reportingFrequencyAsKhz)
+         {
+             m_labelEnterFreq->SetLabel(_("Enter frequency (kHz):"));
+         }
+@@ -1738,7 +1772,20 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
          tmpList.reserve(m_freqList->GetCount());
          for (unsigned int index = 0; index < m_freqList->GetCount(); index++)
          {
@@ -432,7 +456,7 @@ index 0eab4be75..3ee757e85 100644
          }
          editedConfig_.reportingConfiguration.reportingFrequencyList = tmpList;
          
-@@ -1990,6 +2031,7 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
+@@ -1990,6 +2037,7 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
          // The frequency units last, as the frequency list is converted to
          // what's stored using the units it was entered in.
          editedConfig_.reportingConfiguration.reportingFrequencyAsKhz = m_ckboxFrequencyEntryAsKHz->GetValue();
@@ -1860,10 +1884,10 @@ index 6cbb32f18..037b554d7 100644
              heard_at = calendar.timegm(moment) if use_utc else time.mktime(moment)
  
 diff --git a/test/gui/test_reporter.py b/test/gui/test_reporter.py
-index bcd6cc1c3..248c33c79 100644
+index bcd6cc1c3..6207d81ae 100644
 --- a/test/gui/test_reporter.py
 +++ b/test/gui/test_reporter.py
-@@ -30,8 +30,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+@@ -30,14 +30,13 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
  import freedvtest
  import freedvtest.audio
  from freedvtest.audio import VirtualAudioDevices, device
@@ -1873,6 +1897,13 @@ index bcd6cc1c3..248c33c79 100644
  
  LIST = "reporter.listSpots"
  
+ # The list's columns, by ID.
+ (CALLSIGN, LOCATOR, DISTANCE, HEADING, VERSION, FREQUENCY, TX_MODE, STATUS, MESSAGE, LAST_TX, RX_CALLSIGN, SNR,
+- LAST_UPDATE) = range(13)
++ LAST_UPDATE, CENTRE_FREQUENCY) = range(14)
+ 
+ # Who FreeDV reports as. (Not the callsign used by FreeDV's other tests, as
+ # the server keeps that one to itself.)
 @@ -131,14 +130,10 @@ def stop_modem(app):
      check_equal(app.state()["running"], False, "Running after pressing Stop")
  
@@ -1890,6 +1921,15 @@ index bcd6cc1c3..248c33c79 100644
      check_equal(errors, [], "Errors logged by FreeDV")
  
  
+@@ -203,7 +198,7 @@ def wait_for_color(app, callsign, expected, timeout=15):
+ 
+ def column_titles(app, shown_only=True):
+     return [column["title"] for column in app.columns(LIST)
+-            if column["id"] <= LAST_UPDATE and (column["shown"] or not shown_only)]
++            if column["id"] <= CENTRE_FREQUENCY and (column["shown"] or not shown_only)]
+ 
+ 
+ def sort_order(app):
 @@ -1154,9 +1149,7 @@ def test_row_actions():
              app.activate_row(LIST, (CALLSIGN, "K1ABC"))
              app.wait_until(lambda: app.get("main.cboReportFrequency")["value"] == "7.1770", timeout=15,
@@ -1911,7 +1951,16 @@ index bcd6cc1c3..248c33c79 100644
                                timeout=45)
  
                  stop_modem(app)
-@@ -2812,326 +2804,6 @@ def test_frequency_in_khz():
+@@ -1546,6 +1538,8 @@ def test_sort_every_column():
+             for column in app.columns(LIST):
+                 if column["title"].strip() == "":
+                     continue  # what fills the space to the right of the last column
++                if not column["shown"]:
++                    continue  # e.g. the centre frequency, while dial frequencies are shown
+                 column_id = column["id"]
+                 app.click_column(LIST, column_id)
+                 check_equal(sort_order(app), (column_id, True), "Sort order after clicking %r" % column["title"])
+@@ -2812,324 +2806,69 @@ def test_frequency_in_khz():
  
              quit_and_check_log(app)
  
@@ -2133,7 +2182,13 @@ index bcd6cc1c3..248c33c79 100644
 -                               description="FreeDV to follow the radio's dial")
 -                app.set_value("main.cboReportFrequency", "14.2500")
 -                wait_for_radio(14250000, "PKTUSB", "Radio after the dial left VK5DGR's frequency and came back")
--
++def test_centre_frequency_column():
++    """With centre frequencies shown (Settings, Display), the Center
++    Frequency column can be shown beside Frequency, giving each station's
++    dial frequency + 1.5kHz; with dial frequencies it isn't on offer."""
++    def centre_column(app):
++        return [column for column in app.columns(LIST) if column["id"] == CENTRE_FREQUENCY][0]
+ 
 -                stop_modem(app)
 -                quit_and_check_log(app, with_hamlib=True)
 -        finally:
@@ -2151,7 +2206,8 @@ index bcd6cc1c3..248c33c79 100644
 -        require_sidebands(viewer, "K1ABC")
 -
 -        radio = start_radio()
--        try:
++    def in_show_menu(app):
+         try:
 -            radio.set_frequency(14236000)
 -            settings = radio_settings(server, radio)
 -            settings["/Reporting/ManualFrequencyReporting"] = True
@@ -2176,7 +2232,11 @@ index bcd6cc1c3..248c33c79 100644
 -                quit_and_check_log(app, with_hamlib=True)
 -        finally:
 -            radio.__exit__(None, None, None)
--
++            app.menu_checked("Show/Center Frequency", window="reporter")
++            return True
++        except freedvtest.CommandError:
++            return False
+ 
 -
 -def test_sideband_analog():
 -    """Switching to analog, and back, on a band where that means changing
@@ -2184,9 +2244,11 @@ index bcd6cc1c3..248c33c79 100644
 -    analog, and coming back tells the server the frequency the radio's actually
 -    on once the 3 kHz shift is undone, rather than leaving it on where FreeDV
 -    was before going in."""
--    with ReporterServer() as server:
+     with ReporterServer() as server:
 -        viewer = server.viewer()
--
++        server.station("K1ABC", "FN42").set_frequency(14236000)
++        server.station("W6XYZ", "DM13").set_frequency(7174000)
+ 
 -        radio = start_radio()
 -        try:
 -            radio.set_frequency(7177000)
@@ -2228,17 +2290,67 @@ index bcd6cc1c3..248c33c79 100644
 -                                      where=lambda data: data["freq"] == 7157000, timeout=20)
 -                wait_for_cell(app, CALLSIGN_OF_FREEDV, FREQUENCY,
 -                              lambda text: text.replace(",", "").split(" ")[0] == "7.1570")
--
++        with freedvtest.start(settings=reporter_settings(server.hostname,
++                                                         **{"/Reporting/FrequencyAsCentre": True})) as app:
++            open_reporter(app)
++            wait_for_callsigns(app, ["W6XYZ", "K1ABC"])
++            check(in_show_menu(app), "Show/Center Frequency isn't in the menu with centre frequencies shown")
++            if not centre_column(app)["shown"]:
++                app.menu("Show/Center Frequency", window="reporter")
++            check_equal(app.menu_checked("Show/Center Frequency", window="reporter"), True,
++                        "Show/Center Frequency checked")
++            check_equal(centre_column(app)["shown"], True, "Center Frequency column shown")
++            check_equal(centre_column(app)["title"].strip(), "Ctr MHz", "Center Frequency column title")
++            # Right after Frequency.
++            ids = [column["id"] for column in app.columns(LIST)]
++            check_equal(ids.index(CENTRE_FREQUENCY), ids.index(FREQUENCY) + 1, "Center Frequency column's place")
++            wait_for_cell(app, "K1ABC", CENTRE_FREQUENCY, "14.2375")
++            wait_for_cell(app, "W6XYZ", CENTRE_FREQUENCY, "7.1755")
++            # The Frequency column itself still gives the dial.
++            wait_for_cell(app, "K1ABC", FREQUENCY, "14.2360")
++
++            # Sorted by it as by the dial frequency. (From another order first,
++            # so that each click changes what's listed; and not so quickly
++            # after one another that two clicks make a double-click.)
++            app.click_column(LIST, CALLSIGN)
++            wait_for_callsigns(app, ["K1ABC", "W6XYZ"])
++            time.sleep(1)
++            app.click_column(LIST, CENTRE_FREQUENCY)
++            check_equal(sort_order(app), (CENTRE_FREQUENCY, True), "Sort order after clicking Ctr MHz")
++            wait_for_callsigns(app, ["W6XYZ", "K1ABC"])
++            time.sleep(1)
++            app.click_column(LIST, CENTRE_FREQUENCY)
++            check_equal(sort_order(app), (CENTRE_FREQUENCY, False), "Sort order after clicking Ctr MHz again")
++            wait_for_callsigns(app, ["K1ABC", "W6XYZ"])
++            quit_and_check_log(app)
+ 
 -                stop_modem(app)
 -                quit_and_check_log(app, with_hamlib=True)
 -        finally:
 -            radio.__exit__(None, None, None)
--
--
++        # With dial frequencies, the column and its menu item go, even though
++        # it was left shown.
++        with freedvtest.start(settings=reporter_settings(server.hostname,
++                                                         **{"/Reporting/FrequencyAsCentre": False})) as app:
++            open_reporter(app)
++            app.wait_until(lambda: sorted(callsigns(app)) == ["K1ABC", "W6XYZ"], 15,
++                           "K1ABC and W6XYZ to be listed")
++            check(not in_show_menu(app), "Show/Center Frequency is in the menu with dial frequencies shown")
++            check_equal(centre_column(app)["shown"], False, "Center Frequency column shown")
++            wait_for_cell(app, "K1ABC", FREQUENCY, "14.2360")
++            quit_and_check_log(app)
+ 
+ 
  SCENARIOS = {
-     "live_view": test_live_view,
-     "stations": test_stations,
-@@ -3165,10 +2837,6 @@ SCENARIOS = {
+@@ -3154,6 +2893,7 @@ SCENARIOS = {
+     "qsy_with_radio": test_qsy_with_radio,
+     "new_callsign": test_new_callsign,
+     "sort_every_column": test_sort_every_column,
++    "centre_frequency_column": test_centre_frequency_column,
+     "tied_and_missing_times": test_tied_and_missing_times,
+     "numeric_filters": test_numeric_filters,
+     "dark_appearance": test_dark_appearance,
+@@ -3165,10 +2905,6 @@ SCENARIOS = {
      "window_position": test_window_position,
      "connection_burst": test_connection_burst,
      "frequency_in_khz": test_frequency_in_khz,
@@ -2249,3 +2361,100 @@ index bcd6cc1c3..248c33c79 100644
  }
  
  
+diff --git a/test/gui/test_settings.py b/test/gui/test_settings.py
+index 4bb9f01a2..d0f6532e0 100644
+--- a/test/gui/test_settings.py
++++ b/test/gui/test_settings.py
+@@ -2025,6 +2025,84 @@ def test_opened_while_running():
+             stop_modem(app)
+ 
+ 
++def test_centre_frequency_display():
++    """The Display tab's Dial/Center choice: with Center, frequencies are
++    shown and entered 1.5kHz above the dial, but what's saved (and sent to
++    the radio and reporters) is still the dial frequency."""
++    def ungrouped(text):
++        return text.replace(",", "")
++
++    def offered(app):
++        return [ungrouped(item["label"]) for item in app.get("main.lbReportFrequencies")["items"]]
++
++    def frequencies(app):
++        return [ungrouped(item["label"]) for item in app.get(name("freqList"))["items"]]
++
++    def box(app):
++        return ungrouped(app.get("main.cboReportFrequency")["value"])
++
++    def tooltip(app):
++        return app.get("main.cboReportFrequency").get("tooltip")
++
++    def box_label(app):
++        return app.get("main.boxReportFrequency")["label"]
++
++    settings = {"/Reporting/FrequencyList": "7.177000,14.236000",
++                "/Reporting/Frequency": "14236000"}
++    with freedvtest.start(settings=settings) as app:
++        # Dial by default: nothing changes.
++        app.wait_for_window("main")
++        check_equal(box_label(app), "Radio Freq. (MHz)", "Frequency box label")
++        check_equal(box(app), "14.2360", "Frequency box")
++        check_equal(tooltip(app), None, "Frequency box tooltip")
++        check_equal(offered(app), ["7.1770", "14.2360"], "Frequencies offered")
++        open_settings(app, "Display")
++        check_values(app, {"rbFrequencyDial": True, "rbFrequencyCentre": False})
++
++        # Center.
++        app.click(name("rbFrequencyCentre"))
++        press_ok(app)
++        check_saved(app, {"/Reporting/FrequencyAsCentre": 1, "/Reporting/Frequency": 14236000,
++                          "/Reporting/FrequencyList": "7.177000,14.236000"})
++        check_equal(box_label(app), "Center Freq. (MHz)", "Frequency box label")
++        check_equal(box(app), "14.2375", "Frequency box")
++        # No radio, so its mode isn't known: USB, which the centre assumes.
++        check_equal(tooltip(app), "14.2360MHz USB dial", "Frequency box tooltip")
++        check_equal(offered(app), ["7.1785", "14.2375"], "Frequencies offered")
++
++        # A centre frequency typed into the box is kept as its dial frequency.
++        app.set_value("main.cboReportFrequency", "10.1375")
++        app.context_menu("main.cboReportFrequency", choose="Add 10.1375MHz to list")
++        check_equal(offered(app), ["7.1785", "10.1375", "14.2375"], "Frequencies offered")
++
++        # The list in Settings shows and takes centre frequencies too.
++        open_settings(app, "Rig Control")
++        check_equal(label(app, "labelEnterFreq"), "Enter center frequency (MHz):", "Frequency entry label")
++        check_equal(frequencies(app), ["7.1785", "10.1375", "14.2375"], "Frequencies listed")
++        set_value(app, "txtCtrlNewFrequency", "18.1195")
++        app.click(name("freqListAdd"))
++        check_equal(frequencies(app), ["7.1785", "10.1375", "14.2375", "18.1195"], "Frequencies listed")
++        press_ok(app)
++        check_saved(app, {"/Reporting/FrequencyList": "7.177000,10.136000,14.236000,18.118000"})
++
++        # Back to Dial: everything as it was, with the additions at their dial
++        # frequencies.
++        open_settings(app, "Display")
++        app.click(name("rbFrequencyDial"))
++        press_ok(app)
++        check_saved(app, {"/Reporting/FrequencyAsCentre": 0})
++        check_equal(box_label(app), "Radio Freq. (MHz)", "Frequency box label")
++        check_equal(box(app), "10.1360", "Frequency box")
++        check_equal(tooltip(app), None, "Frequency box tooltip")
++        check_equal(offered(app), ["7.1770", "10.1360", "14.2360", "18.1180"], "Frequencies offered")
++        open_settings(app, "Rig Control")
++        check_equal(label(app, "labelEnterFreq"), "Enter frequency (MHz):", "Frequency entry label")
++        check_equal(frequencies(app), ["7.1770", "10.1360", "14.2360", "18.1180"], "Frequencies listed")
++        press_cancel(app)
++
++        quit_and_check_log(app)
++
++
+ SCENARIOS = {
+     "buttons": test_buttons,
+     "audio": test_audio,
+@@ -2037,6 +2115,7 @@ SCENARIOS = {
+     "reporting": test_reporting,
+     "voice_keyer": test_voice_keyer,
+     "display": test_display,
++    "centre_frequency_display": test_centre_frequency_display,
+     "modem_and_debugging": test_modem_and_debugging,
+     "invalid_numbers": test_invalid_numbers,
+     "invalid_grid_square": test_invalid_grid_square,
