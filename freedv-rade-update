@@ -1109,22 +1109,47 @@ if (( fastupdt == 1 )) && ! $_profile_loaded && { $_profile_edit_mode || confirm
                 patches=("${_last_patches[@]}")
                 ;;
             1)
-                # Single step: remove by number from the one list already
-                # shown above (no second, differently-numbered list unless
-                # actually adding something new). 'a' anywhere in the input
-                # (alone, or alongside numbers to remove) opts into a
-                # follow-up pick from the full patches/ directory.
-                patches=("${_last_patches[@]}")
-                read -rp "Numbers to REMOVE (blank to keep all), or add 'A' to also pick from the full list: " _edit_input
-                _want_add=false
-                for _tok in $_edit_input; do
-                    if [[ "$_tok" =~ ^[Aa]$ ]]; then
-                        _want_add=true
-                    elif [[ "$_tok" =~ ^[0-9]+$ ]] && (( _tok >= 1 && _tok <= ${#_last_patches[@]} )); then
-                        unset 'patches[_tok-1]'
-                    fi
+                # The list as one pre-filled line of names, edited like the
+                # PR/branch line: delete, rename or type names directly.
+                # 'A' anywhere on the line also offers the full patches/
+                # list afterwards. Every name must be a file in patches/ (or
+                # the build dir itself); ".patch" may be left off. A name
+                # that isn't one is reported and the line offered again.
+                _edit_line=""
+                for _p in "${_last_patches[@]}"; do
+                    _edit_line+="${_p#patches/} "
                 done
-                patches=("${patches[@]}")
+                _edit_line="${_edit_line% }"
+                echo "Edit the patch names below (space-separated; add 'A' to also pick from the full list, or clear the line to pick from it instead):"
+                while true; do
+                    read -r -e -i "$_edit_line" _edit_input
+                    patches=()
+                    _want_add=false
+                    _bad=()
+                    for _tok in $_edit_input; do
+                        if [[ "$_tok" =~ ^[Aa]$ ]]; then
+                            _want_add=true
+                            continue
+                        fi
+                        _tok="${_tok#patches/}"
+                        _new=""
+                        for _cand in "$_tok" "${_tok}.patch"; do
+                            if [[ -f "${_patch_dir}/${_cand}" ]]; then
+                                _new="patches/${_cand}"; break
+                            elif [[ -f "${_bdir}/${_cand}" ]]; then
+                                _new="${_cand}"; break
+                            fi
+                        done
+                        if [[ -z "$_new" ]]; then
+                            _bad+=("$_tok")
+                        elif [[ " ${patches[*]} " != *" $_new "* ]]; then
+                            patches+=("$_new")
+                        fi
+                    done
+                    (( ${#_bad[@]} == 0 )) && break
+                    echo "Not found in ${_patch_dir}/ or ${_bdir}/: ${_bad[*]} -- edit again:"
+                    _edit_line="$_edit_input"
+                done
 
                 if $_want_add && (( ${#_available[@]} > 0 )); then
                     echo -e "\nAvailable patches:"
