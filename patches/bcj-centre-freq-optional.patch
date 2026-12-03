@@ -1354,7 +1354,7 @@ index 24f120db9..0c97e6996 100644
          
          bool isFrequencyControlEnabled_()
 diff --git a/src/ongui.cpp b/src/ongui.cpp
-index 772ec85d9..665e49cf7 100644
+index 772ec85d9..864ab2c75 100644
 --- a/src/ongui.cpp
 +++ b/src/ongui.cpp
 @@ -16,6 +16,7 @@
@@ -1659,7 +1659,7 @@ index 772ec85d9..665e49cf7 100644
      auto list = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyList.get();
      auto it = std::find(list.begin(), list.end(), freq);
      if (it != list.end())
-@@ -2406,42 +2353,87 @@ void MainFrame::OnReportFrequencyItemDelete(int item)
+@@ -2406,42 +2353,90 @@ void MainFrame::OnReportFrequencyItemDelete(int item)
  
  void MainFrame::updateReportingFreqList_()
  {
@@ -1752,10 +1752,13 @@ index 772ec85d9..665e49cf7 100644
 +    // A new wxToolTip each time: wxComboCtrl only passes its tooltip on to
 +    // the text box and button inside it when the tooltip object is set, so
 +    // changing the text of the existing one would leave theirs out of date.
++    // (Just the sideband: USB-D is still a USB dial. The mode status keeps
++    // the "-D".)
 +    wxString modeString = m_txtModeStatus->IsEnabled() ? m_txtModeStatus->GetLabel() : wxString(wxT("USB"));
++    modeString.EndsWith(wxT("-D"), &modeString);
 +
 +    // TRANSLATORS: the first %s is a frequency with its units, e.g.
-+    // 14.2345MHz; the second the radio's mode, e.g. USB or LSB-D.
++    // 14.2345MHz; the second the radio's mode, e.g. USB or LSB.
 +    m_cboReportFrequency->SetToolTip(new wxToolTip(wxString::Format(_("%s %s dial"), dialFreqString, modeString)));
 +}
 +
