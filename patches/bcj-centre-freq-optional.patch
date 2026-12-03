@@ -1,8 +1,8 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index f68ba93af..01cf12f71 100644
+index c9cf39287..dddba811c 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -924,7 +924,7 @@ endforeach(scenario)
+@@ -931,7 +931,7 @@ endforeach(scenario)
  # These also need a window manager to be running and, other than live_view
  # (which is skipped if the public FreeDV Reporter server can't be reached), the
  # Python packages listed in test/gui/freedvtest/reporter.py.
@@ -12,10 +12,35 @@ index f68ba93af..01cf12f71 100644
               COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/test/gui/test_reporter.py ${scenario})
      set_tests_properties(gui_reporter_${scenario} PROPERTIES LABELS gui SKIP_RETURN_CODE 77)
 diff --git a/USER_MANUAL.md b/USER_MANUAL.md
-index 7352b5ada..2076fd1f7 100644
+index 7352b5ada..cdf12117b 100644
 --- a/USER_MANUAL.md
 +++ b/USER_MANUAL.md
-@@ -433,14 +433,6 @@ also enabled, this frequency will automatically remain in sync with the current
+@@ -300,6 +300,24 @@ FreeDV has standardized on upper sideband for RADEV2, regardless of the location
+ 
+ Note that if in Analog mode, FreeDV will use the appropriate sideband for the band.  To ensure that the same portion of spectrum is used by both digital and analog modes FreeDV will adjust the radio frequency by +3kHz on the legacy LSB bands. i.e. 40, 80 and 160 meters. (For example, 7177 kHz becomes 7180 kHz when the Analog button is pushed.)
+ 
++### Dial or Center Frequency
++
++By default FreeDV shows frequencies as your radio's USB dial reading. As RADEV2 is always on USB, its signal is centered
++1.5kHz above the dial, and some operators prefer to see that center frequency instead. To do this, select "Center" under
++"Frequency display" in Settings->Edit Settings->Display. With "Center" selected:
++
++* The frequency box in the main window is labeled "Center Freq." and shows and accepts center frequencies (e.g. 14.2375
++  for a dial of 14.2360). Hovering over it shows the matching SSB dial frequency.
++* The Predefined Frequencies list in Settings->Edit Settings->Rig Control shows and accepts center frequencies.
++* The waterfall and spectrum plots are labeled relative to the center of the signal (0 at the center, 1.5kHz above the dial).
++* The Tools->FreeDV Reporter window can show an extra "Ctr" column with each station's center frequency, turned on or off
++  with Show->Center Frequency in that window like the other columns.
++
++Only the display changes. The frequency sent to the radio, reported to FreeDV Reporter and PSK Reporter, written to
++the log and saved in the configuration is still the dial frequency, so stations using either setting see each other on
++the same frequencies, and the FreeDV Reporter website continues to show dial frequencies. In Analog mode FreeDV always
++shows the dial frequency.
++
+ ## Transceiver Filters
+ 
+ For most FreeDV use, your radio's receive and transmit filters should be set to the widest possible (typically around 3 kHz). 
+@@ -433,14 +451,6 @@ also enabled, this frequency will automatically remain in sync with the current
  frequency is changed in the application, the radio will also change its frequency). Double-clicking on users in 
  the Tools->FreeDV Reporter window will also cause this frequency to change to match the other user.
  
@@ -30,11 +55,12 @@ index 7352b5ada..2076fd1f7 100644
  By default, pushing Start sets the radio to the frequency FreeDV last used, and pushing Stop returns the radio to the
  frequency and mode it had before Start. To leave the radio's frequency alone instead (FreeDV shows the radio's current
  frequency on Start, and the radio stays where it is on Stop), uncheck "Save and restore the frequency on start and stop"
-@@ -922,7 +914,6 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
+@@ -922,7 +932,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
      * RADE: fill in the missing high frequencies when transmitting with an 8 kHz mic (e.g. a Bluetooth headset). (PR #1614)
      * Settings: apply half duplex and the VOX tone immediately while running, allow changing the PTT key and TX/RX delay, and note which settings take effect the next time FreeDV starts. (PR #1631)
      * Settings: apply every setting while running, restarting the audio or reconnecting to the radio and reporting services as needed, once back on receive. (PR #1632, #1649)
 -    * FreeDV Reporter: report which sideband (USB or LSB) the radio is on, and show other stations' after their frequencies. (PR #1644)
++    * Settings: optionally show RADEV2 frequencies as the center of the signal (dial + 1.5kHz) instead of the dial, with a matching column in FreeDV Reporter. Only the display changes. (PR #TBD) - thanks @barjac!
  2. Bugfixes:
      * Fix silence being mixed into the first half second of each transmission, and holes in the signal at its start. (PR #1562)
      * Hamlib/OmniRig: fix the radio sometimes being put back on FreeDV's frequency after being tuned elsewhere just after Start. (PR #1632)
@@ -165,7 +191,7 @@ index d404e2ddd..3eaa13834 100644
      return testResult();
  }
 diff --git a/src/defines.h b/src/defines.h
-index afcd30aef..e2a36246a 100644
+index 94c16dc73..445e54288 100644
 --- a/src/defines.h
 +++ b/src/defines.h
 @@ -52,6 +52,7 @@
@@ -177,10 +203,10 @@ index afcd30aef..e2a36246a 100644
  #define WATERFALL_SECS_Y    30      // number of seconds represented by y axis of waterfall
  #define WATERFALL_SECS_STEP 5       // graticule y axis steps of waterfall
 diff --git a/src/gui/controls/plot_spectrum.cpp b/src/gui/controls/plot_spectrum.cpp
-index 026b12b58..a1bbfbdef 100644
+index 7ce13c622..580e9d34d 100644
 --- a/src/gui/controls/plot_spectrum.cpp
 +++ b/src/gui/controls/plot_spectrum.cpp
-@@ -292,7 +292,8 @@ void PlotSpectrum::drawGraticuleLabels_(wxGraphicsContext* ctx)
+@@ -291,7 +291,8 @@ void PlotSpectrum::drawGraticuleLabels_(wxGraphicsContext* ctx)
  
      int textXStep = STEP_F_HZ*freq_hz_to_px;
      int textYStep = STEP_MAG_DB*mag_dB_to_py;
@@ -190,7 +216,7 @@ index 026b12b58..a1bbfbdef 100644
      GetTextExtent(buf, &text_w, &text_h);
      int overlappedX = (text_w > textXStep);
      int overlappedY = (text_h > textYStep);
-@@ -303,7 +304,15 @@ void PlotSpectrum::drawGraticuleLabels_(wxGraphicsContext* ctx)
+@@ -302,7 +303,15 @@ void PlotSpectrum::drawGraticuleLabels_(wxGraphicsContext* ctx)
              x = f*freq_hz_to_px;
              x += PLOT_BORDER + leftOffset_;
  
@@ -207,7 +233,7 @@ index 026b12b58..a1bbfbdef 100644
              GetTextExtent(buf, &text_w, &text_h);
              ctx->DrawText(buf, x - text_w/2, (PLOT_BORDER + bottomOffset_ - YBOTTOM_TEXT_OFFSET * 2 - text_h) / 2);
          }
-@@ -557,6 +566,15 @@ void PlotSpectrum::OnMouseMiddleDown(wxMouseEvent&)
+@@ -506,6 +515,15 @@ void PlotSpectrum::OnMouseMiddleDown(wxMouseEvent&)
      clickTune(FDMDV_FCENTRE);
  }
  
@@ -224,11 +250,11 @@ index 026b12b58..a1bbfbdef 100644
  {
      // Force redraw of entire control if not using RADE. This is determined
 diff --git a/src/gui/controls/plot_spectrum.h b/src/gui/controls/plot_spectrum.h
-index e18ea33c4..8499bd210 100644
+index 7a5a78c2e..ee0f8cccb 100644
 --- a/src/gui/controls/plot_spectrum.h
 +++ b/src/gui/controls/plot_spectrum.h
-@@ -46,6 +46,10 @@ class PlotSpectrum : public PlotPanel
-         void setMistuneState(MistuneState state) { m_mistuneState = state; }
+@@ -39,6 +39,10 @@ class PlotSpectrum : public PlotPanel
+         void setFreqScale(int n_magdB) { m_n_magdB = n_magdB; }
  
          void setNumAveraging(int n) { m_numSampleAveraging = n; }
 +
@@ -238,7 +264,7 @@ index e18ea33c4..8499bd210 100644
          virtual void refreshData() override;
  
      protected:
-@@ -73,6 +77,7 @@ class PlotSpectrum : public PlotPanel
+@@ -65,6 +69,7 @@ class PlotSpectrum : public PlotPanel
          bool        m_clickTune;
          int         m_numSampleAveraging;
          int         leftOffset_;
@@ -247,10 +273,10 @@ index e18ea33c4..8499bd210 100644
  
  #if wxCHECK_VERSION(3,2,0)
 diff --git a/src/gui/controls/plot_waterfall.cpp b/src/gui/controls/plot_waterfall.cpp
-index c4aec76ea..8de63b4eb 100644
+index e9998f031..f503ef98c 100644
 --- a/src/gui/controls/plot_waterfall.cpp
 +++ b/src/gui/controls/plot_waterfall.cpp
-@@ -245,6 +245,16 @@ bool PlotWaterfall::repaintAll_(wxPaintEvent&)
+@@ -244,6 +244,16 @@ bool PlotWaterfall::repaintAll_(wxPaintEvent&)
      return false;
  }               
      
@@ -267,7 +293,7 @@ index c4aec76ea..8de63b4eb 100644
  void PlotWaterfall::refreshData()
  {
      // Force redraw of entire control if not using RADE. This is determined
-@@ -343,7 +353,8 @@ void PlotWaterfall::rebuildGraticuleLabels_()
+@@ -342,7 +352,8 @@ void PlotWaterfall::rebuildGraticuleLabels_()
  
      // Check if small screen size means text will overlap
      int textXStep = STEP_F_HZ * freq_hz_to_px;
@@ -277,7 +303,7 @@ index c4aec76ea..8de63b4eb 100644
      GetTextExtent(buf, &text_w, &text_h);
      bool overlappedX = (text_w > textXStep);
  
-@@ -354,7 +365,15 @@ void PlotWaterfall::rebuildGraticuleLabels_()
+@@ -353,7 +364,15 @@ void PlotWaterfall::rebuildGraticuleLabels_()
              int x = f*freq_hz_to_px;
              x += PLOT_BORDER + leftOffset_;
  
@@ -295,12 +321,12 @@ index c4aec76ea..8de63b4eb 100644
              freqLabels_.push_back({
                  wxString(buf),
 diff --git a/src/gui/controls/plot_waterfall.h b/src/gui/controls/plot_waterfall.h
-index 9769edb4d..bdbc9df48 100644
+index 76c0936a7..481da3dd4 100644
 --- a/src/gui/controls/plot_waterfall.h
 +++ b/src/gui/controls/plot_waterfall.h
-@@ -72,6 +72,10 @@ class PlotWaterfall : public PlotPanel
+@@ -65,6 +65,10 @@ class PlotWaterfall : public PlotPanel
+         void setFs(int fs) { m_modem_stats_max_f_hz = fs/2; }
          void setColor(int color) { m_colour = color; }
-         void setMistuneState(MistuneState state) { m_mistuneState = state; }
  
 +        // Label frequencies from the centre of the passband (-1.5k..+1.5k)
 +        // rather than across it (0..3k): with centre frequencies shown.
@@ -309,7 +335,7 @@ index 9769edb4d..bdbc9df48 100644
          virtual void refreshData() override;
          
      protected:
-@@ -152,6 +156,7 @@ class PlotWaterfall : public PlotPanel
+@@ -144,6 +148,7 @@ class PlotWaterfall : public PlotPanel
          std::vector<GraticuleLabel> freqLabels_;
          std::vector<GraticuleLabel> timeLabels_;
          bool graticuleLabelsValid_;
@@ -999,10 +1025,10 @@ index f16198fd5..9dfcea5d9 100644
      return testResult();
  }
 diff --git a/src/main.cpp b/src/main.cpp
-index ca245e456..245d1b854 100644
+index 698a35ccc..53e2eb725 100644
 --- a/src/main.cpp
 +++ b/src/main.cpp
-@@ -770,6 +770,26 @@ void MainApp::UnitTest_()
+@@ -771,6 +771,26 @@ void MainApp::UnitTest_()
      });
  }
  
@@ -1029,7 +1055,7 @@ index ca245e456..245d1b854 100644
  void MainApp::OnInitCmdLine(wxCmdLineParser& parser)
  {
      wxApp::OnInitCmdLine(parser);
-@@ -1273,14 +1293,14 @@ void MainFrame::loadConfiguration_()
+@@ -1274,14 +1294,14 @@ void MainFrame::loadConfiguration_()
      // Adjust frequency entry labels
      wxListItem colInfo;
      m_lastReportedCallsignListView->GetColumn(1, colInfo);
@@ -1046,7 +1072,7 @@ index ca245e456..245d1b854 100644
          colInfo.SetText(_("MHz"));
      }
      m_lastReportedCallsignListView->SetColumn(1, colInfo);
-@@ -1321,25 +1341,9 @@ void MainFrame::loadConfiguration_()
+@@ -1322,25 +1342,9 @@ void MainFrame::loadConfiguration_()
      // wxString::Format() doesn't respect locale but C++ iomanip should. Use the latter instead.
      if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency > 0)
      {
@@ -1075,7 +1101,7 @@ index ca245e456..245d1b854 100644
      }
  
      m_textBits->SetLabel(BITS_UNK_LABEL);
-@@ -1552,7 +1556,6 @@ MainFrame::MainFrame(wxWindow *parent) : TopFrame(parent, wxID_ANY, wxT("FreeDV
+@@ -1553,7 +1557,6 @@ MainFrame::MainFrame(wxWindow *parent) : TopFrame(parent, wxID_ANY, wxT("FreeDV
      m_panelSNR = nullptr;
  
      suppressFreqModeUpdates_ = false;
@@ -1083,7 +1109,7 @@ index ca245e456..245d1b854 100644
      lastBand_ = BAND_OTHER;
      
      tools->AppendSeparator();
-@@ -1827,8 +1830,7 @@ void MainFrame::restoreCallsignListFromCsv_()
+@@ -1828,8 +1831,7 @@ void MainFrame::restoreCallsignListFromCsv_()
  
      for (auto& csvLine : lines)
      {
@@ -1093,7 +1119,7 @@ index ca245e456..245d1b854 100644
          std::istringstream ss(csvLine);
          std::string date, time, callsign, mode, freqStr, snrStr;
          if (!std::getline(ss, date, ',')) continue;
-@@ -1836,7 +1838,7 @@ void MainFrame::restoreCallsignListFromCsv_()
+@@ -1837,7 +1839,7 @@ void MainFrame::restoreCallsignListFromCsv_()
          if (!std::getline(ss, callsign, ',')) continue;
          if (!std::getline(ss, mode, ',')) continue;
          if (!std::getline(ss, freqStr, ',')) continue;
@@ -1102,7 +1128,7 @@ index ca245e456..245d1b854 100644
  
          // (std::stoull() takes a minus sign, and wraps what follows it into
          // a huge frequency: only digits are taken.)
-@@ -3200,9 +3202,6 @@ void MainFrame::startReporting_()
+@@ -3206,9 +3208,6 @@ void MainFrame::startReporting_()
                  {
                      obj->transmit(freedvInterface.getCurrentTxModeStr(), g_tx.load(std::memory_order_acquire));
                      obj->freqChange(wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency);
@@ -1112,7 +1138,7 @@ index ca245e456..245d1b854 100644
                  }
              });
          }
-@@ -4725,7 +4724,7 @@ void MainFrame::initializeFreeDVReporter_()
+@@ -4731,7 +4730,7 @@ void MainFrame::initializeFreeDVReporter_()
      m_reporterDialog->refreshLayout();
      
      // Set up QSY request handler
@@ -1121,7 +1147,7 @@ index ca245e456..245d1b854 100644
      
      auto txStatus = g_tx.load(std::memory_order_acquire);
      if (!freedvInterface.isRunning())
-@@ -4736,14 +4735,11 @@ void MainFrame::initializeFreeDVReporter_()
+@@ -4742,14 +4741,11 @@ void MainFrame::initializeFreeDVReporter_()
      {
          wxGetApp().m_sharedReporterObject->transmit(freedvInterface.getCurrentTxModeStr(), txStatus);
          wxGetApp().m_sharedReporterObject->freqChange(wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency);
@@ -1137,7 +1163,7 @@ index ca245e456..245d1b854 100644
  {
      // A separate object needs to be created here since wxWidgets doesn't support more
      // than two arguments for CallAfter().
-@@ -4752,7 +4748,6 @@ void MainFrame::onQsyRequest_(std::string callsign, uint64_t freqHz, std::string
+@@ -4758,7 +4754,6 @@ void MainFrame::onQsyRequest_(std::string callsign, uint64_t freqHz, std::string
      args->callsign = std::move(callsign);
      args->freqHz = freqHz;
      args->message = std::move(message);
@@ -1145,7 +1171,7 @@ index ca245e456..245d1b854 100644
  
      CallAfter(&MainFrame::onQsyRequestUIThread_, args);
  }
-@@ -4763,43 +4758,21 @@ void MainFrame::onQsyRequestUIThread_(QsyRequestArgs* args)
+@@ -4769,43 +4764,21 @@ void MainFrame::onQsyRequestUIThread_(QsyRequestArgs* args)
      std::string callsign = args->callsign;
      uint64_t freqHz = args->freqHz;
      std::string message = args->message;
@@ -1196,7 +1222,7 @@ index ca245e456..245d1b854 100644
      int dialogStyle = wxOK | wxICON_INFORMATION | wxCENTRE;
          
      auto rigController = snapshotRigFrequencyController();
-@@ -4821,25 +4794,8 @@ void MainFrame::onQsyRequestUIThread_(QsyRequestArgs* args)
+@@ -4827,25 +4800,8 @@ void MainFrame::onQsyRequestUIThread_(QsyRequestArgs* args)
      auto answer = ShowMessageDialog(messageDialog);
      if (answer == wxID_YES)
      {
@@ -1224,7 +1250,7 @@ index ca245e456..245d1b854 100644
  }
  
 diff --git a/src/main.h b/src/main.h
-index e5404e688..fedf818cb 100644
+index 24f120db9..0c97e6996 100644
 --- a/src/main.h
 +++ b/src/main.h
 @@ -236,48 +236,25 @@ class MainApp : public wxApp
@@ -1300,7 +1326,7 @@ index e5404e688..fedf818cb 100644
          FilterFrequency lastBand_;
          // Restore-point: the TX/tune level that was active when we entered the
          // current band (or when Enable was first clicked for that band). Restore
-@@ -772,9 +745,11 @@ class MainFrame : public TopFrame
+@@ -774,9 +747,11 @@ class MainFrame : public TopFrame
          void executeOnUiThreadAndWait_(std::function<void()> fn);
          
          void updateReportingFreqList_();
@@ -1314,7 +1340,7 @@ index e5404e688..fedf818cb 100644
          void addReportFrequencyToList_(wxString const& freq);
          
          void initializeFreeDVReporter_();
-@@ -815,10 +790,9 @@ class MainFrame : public TopFrame
+@@ -817,10 +792,9 @@ class MainFrame : public TopFrame
              std::string callsign;
              uint64_t freqHz;
              std::string message;
@@ -1327,10 +1353,10 @@ index e5404e688..fedf818cb 100644
          
          bool isFrequencyControlEnabled_()
 diff --git a/src/ongui.cpp b/src/ongui.cpp
-index 48635da7a..087a06b7d 100644
+index 772ec85d9..6523acd7b 100644
 --- a/src/ongui.cpp
 +++ b/src/ongui.cpp
-@@ -15,6 +15,7 @@
+@@ -16,6 +16,7 @@
  
  #include "git_version.h"
  #include "build_date.h"
@@ -1338,7 +1364,7 @@ index 48635da7a..087a06b7d 100644
  #include "gui/dialogs/dlg_filter.h"
  #include "gui/dialogs/dlg_options.h"
  #include "gui/dialogs/dlg_setup_wizard.h"
-@@ -279,14 +280,14 @@ void MainFrame::OnToolsOptions(wxCommandEvent& event)
+@@ -280,14 +281,14 @@ void MainFrame::OnToolsOptions(wxCommandEvent& event)
          // Adjust frequency labels on main window
          wxListItem colInfo;
          m_lastReportedCallsignListView->GetColumn(1, colInfo);
@@ -1355,7 +1381,7 @@ index 48635da7a..087a06b7d 100644
              colInfo.SetText(_("MHz"));
          }
          m_lastReportedCallsignListView->SetColumn(1, colInfo);
-@@ -413,30 +414,6 @@ void MainFrame::onFrequencyModeChange_(IRigFrequencyController*, uint64_t freq,
+@@ -414,30 +415,6 @@ void MainFrame::onFrequencyModeChange_(IRigFrequencyController*, uint64_t freq,
              return;
          }
  
@@ -1386,7 +1412,7 @@ index 48635da7a..087a06b7d 100644
          // Update string value.
          switch(mode)
          {
-@@ -485,18 +462,17 @@ void MainFrame::onFrequencyModeChange_(IRigFrequencyController*, uint64_t freq,
+@@ -486,18 +463,17 @@ void MainFrame::onFrequencyModeChange_(IRigFrequencyController*, uint64_t freq,
  
          auto newFreq = wholeFreq * 100;
  
@@ -1416,7 +1442,7 @@ index 48635da7a..087a06b7d 100644
  
          if (isMatchingMode)
          {
-@@ -518,16 +494,8 @@ void MainFrame::onFrequencyModeChange_(IRigFrequencyController*, uint64_t freq,
+@@ -519,16 +495,8 @@ void MainFrame::onFrequencyModeChange_(IRigFrequencyController*, uint64_t freq,
              !wxGetApp().appConfiguration.reportingConfiguration.reportingEnabled ||
              !wxGetApp().appConfiguration.reportingConfiguration.manualFrequencyReporting))
          {
@@ -1435,7 +1461,7 @@ index 48635da7a..087a06b7d 100644
              
              // Set internal reporting frequency to ensure we don't immediately request
              // a frequency change from the radio (i.e. if rapidly changing frequency
-@@ -536,9 +504,6 @@ void MainFrame::onFrequencyModeChange_(IRigFrequencyController*, uint64_t freq,
+@@ -537,9 +505,6 @@ void MainFrame::onFrequencyModeChange_(IRigFrequencyController*, uint64_t freq,
              // here.
              auto oldFreq = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency.get();
              wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency = newFreq;
@@ -1445,7 +1471,7 @@ index 48635da7a..087a06b7d 100644
              if (oldFreq != newFreq)
              {
                  for (auto& ptr : wxGetApp().m_reporters)
-@@ -548,6 +513,7 @@ void MainFrame::onFrequencyModeChange_(IRigFrequencyController*, uint64_t freq,
+@@ -549,6 +514,7 @@ void MainFrame::onFrequencyModeChange_(IRigFrequencyController*, uint64_t freq,
              }
              
              m_cboReportFrequency->SetValue(freqString);
@@ -1453,7 +1479,7 @@ index 48635da7a..087a06b7d 100644
          }
          m_txtModeStatus->Refresh();
  
-@@ -596,31 +562,9 @@ void MainFrame::onRadioDisconnected_(IRigController*)
+@@ -597,31 +563,9 @@ void MainFrame::onRadioDisconnected_(IRigController*)
      CallAfter([&]() {
          m_txtModeStatus->SetLabel(_("unk"));
          m_txtModeStatus->Enable(false);
@@ -1485,7 +1511,7 @@ index 48635da7a..087a06b7d 100644
  //-------------------------------------------------------------------------
  // onRigPttChange_(): called (from the rig control thread) once the radio
  // has acknowledged a PTT change.
-@@ -1891,11 +1835,8 @@ void MainFrame::OnTogBtnTune(wxCommandEvent&)
+@@ -1893,11 +1837,8 @@ void MainFrame::OnTogBtnTune(wxCommandEvent&)
  HamlibRigController::Mode MainFrame::getCurrentMode_()
  {
      bool useAnalog = g_analog.load(std::memory_order_relaxed);
@@ -1499,7 +1525,7 @@ index 48635da7a..087a06b7d 100644
          wxGetApp().appConfiguration.rigControlConfiguration.hamlibUseAnalogModes,
          useAnalog);
  }
-@@ -1939,11 +1880,8 @@ void MainFrame::OnTogBtnAnalogClick (wxCommandEvent& event)
+@@ -1941,11 +1882,8 @@ void MainFrame::OnTogBtnAnalogClick (wxCommandEvent& event)
          // Request mode change on the radio side
          auto currentMode = getCurrentMode_();
  
@@ -1512,7 +1538,7 @@ index 48635da7a..087a06b7d 100644
          {
              // If analog is enabled, we should add +3 kHz to the frequency to 
              // ensure we're still listening to the same passband that we were
-@@ -1952,7 +1890,7 @@ void MainFrame::OnTogBtnAnalogClick (wxCommandEvent& event)
+@@ -1954,7 +1892,7 @@ void MainFrame::OnTogBtnAnalogClick (wxCommandEvent& event)
                  wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency + LSB_USB_FREQ_SHIFT_HZ;
              rigController->setFrequency(wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency);
          }
@@ -1521,7 +1547,7 @@ index 48635da7a..087a06b7d 100644
          {
              // Revert previous mode shift.
              wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency = 
-@@ -1972,6 +1910,14 @@ void MainFrame::OnTogBtnAnalogClick (wxCommandEvent& event)
+@@ -1974,6 +1912,14 @@ void MainFrame::OnTogBtnAnalogClick (wxCommandEvent& event)
          rigController->setMode(currentMode);
      }
  
@@ -1536,7 +1562,7 @@ index 48635da7a..087a06b7d 100644
      g_State.store(0, std::memory_order_release);
      g_prev_State.store(0, std::memory_order_release);;
      freedvInterface.getCurrentRxModemStats()->snr_est = 0;
-@@ -2146,7 +2092,7 @@ void MainFrame::OnChangeReportFrequency( wxCommandEvent& )
+@@ -2148,7 +2094,7 @@ void MainFrame::OnChangeReportFrequency( wxCommandEvent& )
      wxString freqStr = m_cboReportFrequency->GetValue();
      auto oldFreq = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency.get();
  
@@ -1545,7 +1571,7 @@ index 48635da7a..087a06b7d 100644
  
      // Whether what's in the box can be used: empty (no frequency) or a
      // frequency.
-@@ -2158,6 +2104,10 @@ void MainFrame::OnChangeReportFrequency( wxCommandEvent& )
+@@ -2160,6 +2106,10 @@ void MainFrame::OnChangeReportFrequency( wxCommandEvent& )
              freqStr, wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz);
          hz = (hz + 50) / 100 * 100;
  
@@ -1556,7 +1582,7 @@ index 48635da7a..087a06b7d 100644
          if (hz > 0)
          {
              wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency = hz;
-@@ -2185,10 +2135,6 @@ void MainFrame::OnChangeReportFrequency( wxCommandEvent& )
+@@ -2187,10 +2137,6 @@ void MainFrame::OnChangeReportFrequency( wxCommandEvent& )
      {
          log_info("Request frequency change to %" PRIu64 " Hz", wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency.get());
  
@@ -1567,7 +1593,7 @@ index 48635da7a..087a06b7d 100644
          // Report current frequency to reporters
          for (auto& ptr : wxGetApp().m_reporters)
          {
-@@ -2209,6 +2155,8 @@ void MainFrame::OnChangeReportFrequency( wxCommandEvent& )
+@@ -2211,6 +2157,8 @@ void MainFrame::OnChangeReportFrequency( wxCommandEvent& )
          }
      }
  
@@ -1576,7 +1602,7 @@ index 48635da7a..087a06b7d 100644
      if (m_reporterDialog != nullptr)
      {
          m_reporterDialog->refreshQSYButtonState();
-@@ -2271,12 +2219,6 @@ void MainFrame::OnCenterRx(wxCommandEvent&)
+@@ -2273,12 +2221,6 @@ void MainFrame::OnCenterRx(wxCommandEvent&)
  
  // The frequency typed or shown in the box as the predefined list shows it
  // (rounded to 100 Hz, as it's used), or empty if it isn't a frequency.
@@ -1589,7 +1615,7 @@ index 48635da7a..087a06b7d 100644
  wxString MainFrame::reportFrequencyListString_(wxString const& text)
  {
      return ReportingConfiguration::ListedFrequency(
-@@ -2287,16 +2229,18 @@ wxString MainFrame::reportFrequencyListString_(wxString const& text)
+@@ -2289,16 +2231,18 @@ wxString MainFrame::reportFrequencyListString_(wxString const& text)
  // predefined list in its place in ascending order, and saves the list.
  void MainFrame::addReportFrequencyToList_(wxString const& freq)
  {
@@ -1611,7 +1637,7 @@ index 48635da7a..087a06b7d 100644
      wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyList = list;
      wxGetApp().appConfiguration.save(pConfig);
  
-@@ -2314,7 +2258,7 @@ void MainFrame::OnReportFrequencyContextMenu(wxContextMenuEvent&)
+@@ -2316,7 +2260,7 @@ void MainFrame::OnReportFrequencyContextMenu(wxContextMenuEvent&)
  
      wxString freq = reportFrequencyListString_(m_cboReportFrequency->GetValue());
      auto const& list = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyList.get();
@@ -1620,7 +1646,7 @@ index 48635da7a..087a06b7d 100644
      wxString units = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz ? _("kHz") : _("MHz");
  
      wxMenu menu;
-@@ -2389,7 +2333,7 @@ void MainFrame::OnReportFrequencyItemDelete(int item)
+@@ -2391,7 +2335,7 @@ void MainFrame::OnReportFrequencyItemDelete(int item)
          return;
      }
  
@@ -1629,7 +1655,7 @@ index 48635da7a..087a06b7d 100644
      auto list = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyList.get();
      auto it = std::find(list.begin(), list.end(), freq);
      if (it != list.end())
-@@ -2404,42 +2348,82 @@ void MainFrame::OnReportFrequencyItemDelete(int item)
+@@ -2406,42 +2350,82 @@ void MainFrame::OnReportFrequencyItemDelete(int item)
  
  void MainFrame::updateReportingFreqList_()
  {
@@ -1785,7 +1811,7 @@ index 315235af2..4e5fd2af2 100644
      def hide(self):
          self._run(self._client.emit("hide_self"))
 diff --git a/test/gui/test_log_qso.py b/test/gui/test_log_qso.py
-index 4f23e79c7..62674818a 100644
+index 6cbb32f18..037b554d7 100644
 --- a/test/gui/test_log_qso.py
 +++ b/test/gui/test_log_qso.py
 @@ -88,16 +88,13 @@ def check_nothing_logged(logger, what):
