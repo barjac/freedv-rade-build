@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index c9cf39287..4f515ca61 100644
+index c9cf39287..298b8a77d 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -931,7 +931,7 @@ endforeach(scenario)
@@ -7,7 +7,7 @@ index c9cf39287..4f515ca61 100644
  # (which is skipped if the public FreeDV Reporter server can't be reached), the
  # Python packages listed in test/gui/freedvtest/reporter.py.
 -foreach(scenario live_view stations sorting sorted_updates updates_while_sorted display_options damaged_layout sort_every_column tied_and_missing_times band_filter column_filters numeric_filters idle_filter columns status_message status_message_flags text_filters saved_filters selection qsy qsy_with_radio row_actions selected_row_then_removed turn_off off_at_start settings_while_running new_callsign window window_position connection_burst frequency_in_khz sideband sideband_follow sideband_manual sideband_analog)
-+foreach(scenario live_view stations sorting sorted_updates updates_while_sorted display_options damaged_layout sort_every_column centre_frequency_column tied_and_missing_times band_filter column_filters numeric_filters idle_filter columns status_message status_message_flags text_filters saved_filters selection qsy qsy_with_radio row_actions selected_row_then_removed turn_off off_at_start settings_while_running new_callsign window window_position connection_burst frequency_in_khz)
++foreach(scenario live_view stations sorting sorted_updates updates_while_sorted display_options damaged_layout sort_every_column centre_frequency_column tied_and_missing_times band_filter column_filters numeric_filters idle_filter columns status_message status_message_flags text_filters saved_filters selection qsy qsy_with_radio row_actions selected_row_then_removed turn_off off_at_start settings_while_running new_callsign window window_position connection_burst frequency_in_khz sideband sideband_follow sideband_manual sideband_analog)
      add_test(NAME gui_reporter_${scenario}
               COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/test/gui/test_reporter.py ${scenario})
      set_tests_properties(gui_reporter_${scenario} PROPERTIES LABELS gui SKIP_RETURN_CODE 77)
@@ -21,7 +21,7 @@ index c9cf39287..4f515ca61 100644
               COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/test/gui/test_settings.py ${scenario})
      set_tests_properties(gui_settings_${scenario} PROPERTIES LABELS gui SKIP_RETURN_CODE 77)
 diff --git a/USER_MANUAL.md b/USER_MANUAL.md
-index 7352b5ada..005ba9dc2 100644
+index 7352b5ada..5385ce5b1 100644
 --- a/USER_MANUAL.md
 +++ b/USER_MANUAL.md
 @@ -300,6 +300,25 @@ FreeDV has standardized on upper sideband for RADEV2, regardless of the location
@@ -50,30 +50,14 @@ index 7352b5ada..005ba9dc2 100644
  ## Transceiver Filters
  
  For most FreeDV use, your radio's receive and transmit filters should be set to the widest possible (typically around 3 kHz). 
-@@ -433,14 +452,6 @@ also enabled, this frequency will automatically remain in sync with the current
- frequency is changed in the application, the radio will also change its frequency). Double-clicking on users in 
- the Tools->FreeDV Reporter window will also cause this frequency to change to match the other user.
- 
--With Hamlib or OmniRig enabled (and "Manual Frequency Reporting" turned off), FreeDV also reports which sideband 
--(USB or LSB) the radio is on. Other stations' sidebands, where their versions of FreeDV report them, are shown after
--their frequencies in the Tools->FreeDV Reporter window (e.g. "14.2360 USB") and on the FreeDV Reporter website.
--Double-clicking a station that reports its sideband, or accepting its QSY request, also puts the radio on that 
--sideband (in the radio's data mode, e.g. LSB-D, unless "Use USB instead of DIGU" is checked in Settings) for as long as
--FreeDV stays on that frequency, even if that isn't the sideband usually used on that band (e.g. LSB on 20 meters). A QSY
--request you send tells the other station which sideband you're on.
--
- By default, pushing Start sets the radio to the frequency FreeDV last used, and pushing Stop returns the radio to the
- frequency and mode it had before Start. To leave the radio's frequency alone instead (FreeDV shows the radio's current
- frequency on Start, and the radio stays where it is on Stop), uncheck "Save and restore the frequency on start and stop"
-@@ -922,7 +933,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
+@@ -922,6 +941,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
      * RADE: fill in the missing high frequencies when transmitting with an 8 kHz mic (e.g. a Bluetooth headset). (PR #1614)
      * Settings: apply half duplex and the VOX tone immediately while running, allow changing the PTT key and TX/RX delay, and note which settings take effect the next time FreeDV starts. (PR #1631)
      * Settings: apply every setting while running, restarting the audio or reconnecting to the radio and reporting services as needed, once back on receive. (PR #1632, #1649)
--    * FreeDV Reporter: report which sideband (USB or LSB) the radio is on, and show other stations' after their frequencies. (PR #1644)
 +    * Settings: optionally show RADEV2 frequencies as the center of the signal (dial + 1.5kHz) instead of the dial, with a matching column in FreeDV Reporter. Only the display changes. (PR #TBD) - thanks @barjac!
+     * FreeDV Reporter: report which sideband (USB or LSB) the radio is on, and show other stations' after their frequencies. (PR #1644)
  2. Bugfixes:
      * Fix silence being mixed into the first half second of each transmission, and holes in the signal at its start. (PR #1562)
-     * Hamlib/OmniRig: fix the radio sometimes being put back on FreeDV's frequency after being tuned elsewhere just after Start. (PR #1632)
 diff --git a/src/config/ReportingConfiguration.cpp b/src/config/ReportingConfiguration.cpp
 index a7ca7de80..6e02f6498 100644
 --- a/src/config/ReportingConfiguration.cpp
@@ -483,7 +467,7 @@ index 7080ebdbb..39e658e23 100644
          /* Time-Out Timer options */
          wxCheckBox    *m_ckboxTOTTimerEnabled;
 diff --git a/src/gui/dialogs/freedv_reporter.cpp b/src/gui/dialogs/freedv_reporter.cpp
-index 6e6943f55..0b21847bb 100644
+index 6e6943f55..d87bde520 100644
 --- a/src/gui/dialogs/freedv_reporter.cpp
 +++ b/src/gui/dialogs/freedv_reporter.cpp
 @@ -66,11 +66,14 @@ extern std::atomic<int> g_analog;
@@ -503,60 +487,27 @@ index 6e6943f55..0b21847bb 100644
  #define RX_ONLY_STATUS "RX Only"
  #define RX_COLORING_LONG_TIMEOUT_SEC (20)
  #define RX_COLORING_SHORT_TIMEOUT_SEC (5)
-@@ -80,39 +83,23 @@ extern std::atomic<int> g_analog;
+@@ -80,6 +83,19 @@ extern std::atomic<int> g_analog;
  
  using namespace std::placeholders;
  
--// Whether the list is sorted by the given model column.
--static bool isSortingColumn_(const wxDataViewColumn* sortingColumn, unsigned int modelCol)
--{
--    return sortingColumn != nullptr && sortingColumn->GetModelColumn() == modelCol;
--}
--
--// A station's frequency as the Frequency column shows it, in the units chosen
--// in Settings, followed by the sideband it's on if it's said ("14.2360 USB").
--// (The column's sorted and filtered by the frequency itself, not this.)
--static wxString frequencyDisplayString_(uint64_t frequencyHz, IReporter::Sideband sideband)
 +// A station's RADE V2 centre frequency, as the Centre Freq. column shows it
 +// (V2 is USB only, so it's always above the dial).
 +static wxString centreFrequencyString_(uint64_t dialHz, wxString const& unknown)
- {
--    wxString frequencyString;
--    if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
--    {
--        frequencyString = wxNumberFormatter::ToString(frequencyHz / 1000.0, 1);
--    }
--    else
++{
 +    if (dialHz == 0)
-     {
--        frequencyString = wxNumberFormatter::ToString(frequencyHz / 1000.0 / 1000.0, 4);
++    {
 +        return unknown;
-     }
++    }
 +    return ReportingConfiguration::HzToDisplayedFrequency(
 +        dialHz + MainApp::RADE_V2_CENTRE_OFFSET_HZ,
 +        wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz);
 +}
- 
--    switch (sideband)
--    {
--        case IReporter::Sideband::USB:
--            frequencyString += wxT(" USB");
--            break;
--        case IReporter::Sideband::LSB:
--            frequencyString += wxT(" LSB");
--            break;
--        default:
--            break;
--    }
--    return frequencyString;
-+// Whether the list is sorted by the given model column.
-+static bool isSortingColumn_(const wxDataViewColumn* sortingColumn, unsigned int modelCol)
-+{
-+    return sortingColumn != nullptr && sortingColumn->GetModelColumn() == modelCol;
- }
- 
- void FreeDVReporterDialog::createColumn_(int col, bool visible)
-@@ -153,6 +140,12 @@ void FreeDVReporterDialog::createColumn_(int col, bool visible)
++
+ // Whether the list is sorted by the given model column.
+ static bool isSortingColumn_(const wxDataViewColumn* sortingColumn, unsigned int modelCol)
+ {
+@@ -153,6 +169,12 @@ void FreeDVReporterDialog::createColumn_(int col, bool visible)
              minWidth = 60;
              alignment = wxALIGN_RIGHT | wxALIGN_CENTRE_VERTICAL;
              break;
@@ -569,7 +520,7 @@ index 6e6943f55..0b21847bb 100644
          case TX_MODE_COL:
              colName = _("Mode");
              minWidth = 65;
-@@ -207,7 +200,7 @@ void FreeDVReporterDialog::createColumn_(int col, bool visible)
+@@ -207,7 +229,7 @@ void FreeDVReporterDialog::createColumn_(int col, bool visible)
      }
      auto renderer = colObj->GetRenderer();
      renderer->SetAlignment(alignment);
@@ -578,7 +529,7 @@ index 6e6943f55..0b21847bb 100644
          colObj->SetAlignment(wxALIGN_RIGHT);
      if (ellipsize)
      {
-@@ -298,7 +291,17 @@ FreeDVReporterDialog::FreeDVReporterDialog(wxWindow* parent, wxWindowID id, cons
+@@ -298,7 +320,17 @@ FreeDVReporterDialog::FreeDVReporterDialog(wxWindow* parent, wxWindowID id, cons
                  {
                      if (presentIndices.find(index) == presentIndices.end())
                      {
@@ -597,7 +548,7 @@ index 6e6943f55..0b21847bb 100644
                      }
                  }
              }
-@@ -329,6 +332,10 @@ FreeDVReporterDialog::FreeDVReporterDialog(wxWindow* parent, wxWindowID id, cons
+@@ -329,6 +361,10 @@ FreeDVReporterDialog::FreeDVReporterDialog(wxWindow* parent, wxWindowID id, cons
          {
              log_info("Creating col %d", col);
              auto visible = (bool)visibility.at(col);
@@ -608,7 +559,7 @@ index 6e6943f55..0b21847bb 100644
              createColumn_(col, visible);
          }
      }
-@@ -476,6 +483,11 @@ FreeDVReporterDialog::FreeDVReporterDialog(wxWindow* parent, wxWindowID id, cons
+@@ -476,6 +512,11 @@ FreeDVReporterDialog::FreeDVReporterDialog(wxWindow* parent, wxWindowID id, cons
          this->Connect(wxID_HIGHEST + 100 + item.first, wxEVT_COMMAND_MENU_SELECTED, wxCommandEventHandler(FreeDVReporterDialog::OnShowColumn));
      }
  
@@ -620,7 +571,7 @@ index 6e6943f55..0b21847bb 100644
      std::vector<int> idleLongerThanMinutes { 30, 60, 90, 120 };
      filterMenu_ = new wxMenu();
      idleLongerThanMenu_ = new wxMenu();
-@@ -722,6 +734,12 @@ void FreeDVReporterDialog::stopTrackingPosition()
+@@ -722,6 +763,12 @@ void FreeDVReporterDialog::stopTrackingPosition()
  
  FreeDVReporterDialog::~FreeDVReporterDialog()
  {
@@ -633,7 +584,7 @@ index 6e6943f55..0b21847bb 100644
      m_highlightClearTimer->Stop();
      delete m_highlightClearTimer;
      
-@@ -820,6 +838,9 @@ void FreeDVReporterDialog::refreshLayout()
+@@ -820,6 +867,9 @@ void FreeDVReporterDialog::refreshLayout()
      {
          item->SetTitle("MHz");
      }
@@ -643,7 +594,7 @@ index 6e6943f55..0b21847bb 100644
  
      // Change direction/heading column label based on preferences
      item = getColumnForModelColId_(HEADING_COL);
-@@ -902,6 +923,44 @@ void FreeDVReporterDialog::setReporter(std::shared_ptr<FreeDVReporter> const& re
+@@ -902,6 +952,44 @@ void FreeDVReporterDialog::setReporter(std::shared_ptr<FreeDVReporter> const& re
      }
  }
  
@@ -688,34 +639,7 @@ index 6e6943f55..0b21847bb 100644
  void FreeDVReporterDialog::OnShowColumn(wxCommandEvent& event)
  {
      // Invert visibility value
-@@ -1712,25 +1771,19 @@ void FreeDVReporterDialog::OnItemDoubleClick(wxDataViewEvent& event)
-     {
-         FreeDVReporterDataModel* model = (FreeDVReporterDataModel*)spotsDataModel_.get();
-         auto frequency = model->getFrequency(event.GetItem());
--        auto sideband = model->getSideband(event.GetItem());
-         auto rigController = snapshotRigFrequencyController();
-         if (rigController && 
-             (wxGetApp().appConfiguration.rigControlConfiguration.hamlibEnableFreqModeChanges || 
-             wxGetApp().appConfiguration.rigControlConfiguration.hamlibEnableFreqChangesOnly))
-         {
--            // On their sideband too, where they've said, while there (as the
--            // main window then picks the mode: see MainFrame::getCurrentMode_()).
--            wxGetApp().followSideband(frequency, sideband);
--
-             rigController->setFrequency(frequency);
- 
-             if (wxGetApp().appConfiguration.rigControlConfiguration.hamlibEnableFreqModeChanges)
-             {
-                 bool useAnalog = g_analog.load(std::memory_order_relaxed);
-                 rigController->setMode(
--                    GetModeForSideband(
-+                    GetModeForFrequency(
-                         frequency, 
--                        sideband,
-                         wxGetApp().appConfiguration.rigControlConfiguration.hamlibUseAnalogModes, 
-                         useAnalog));
-             }
-@@ -2736,7 +2789,7 @@ bool FreeDVReporterDialog::FreeDVReporterDataModel::getColumnFilter(int col, int
+@@ -2736,7 +2824,7 @@ bool FreeDVReporterDialog::FreeDVReporterDataModel::getColumnFilter(int col, int
  
  bool FreeDVReporterDialog::FreeDVReporterDataModel::isNumericColumn_(int col)
  {
@@ -724,7 +648,7 @@ index 6e6943f55..0b21847bb 100644
  }
  
  wxString FreeDVReporterDialog::FreeDVReporterDataModel::getColumnDisplayValue_(ReporterData* data, int col) const
-@@ -2749,6 +2802,7 @@ wxString FreeDVReporterDialog::FreeDVReporterDataModel::getColumnDisplayValue_(R
+@@ -2749,6 +2837,7 @@ wxString FreeDVReporterDialog::FreeDVReporterDataModel::getColumnDisplayValue_(R
          case HEADING_COL:        return data->heading;
          case VERSION_COL:        return data->version;
          case FREQUENCY_COL:      return data->freqString;
@@ -732,7 +656,7 @@ index 6e6943f55..0b21847bb 100644
          case TX_MODE_COL:        return data->txMode;
          case STATUS_COL:         return data->status;
          case USER_MESSAGE_COL:   return data->userMessage;
-@@ -2804,6 +2858,10 @@ bool FreeDVReporterDialog::FreeDVReporterDataModel::isFiltered_(ReporterData* da
+@@ -2804,6 +2893,10 @@ bool FreeDVReporterDialog::FreeDVReporterDataModel::isFiltered_(ReporterData* da
          int op = columnFilterOperators_[col];
          if (op == FreeDVReporterDialog::FILTER_NONE) continue;
  
@@ -743,7 +667,7 @@ index 6e6943f55..0b21847bb 100644
          wxString filterVal = columnFilterValues_[col];
  
          int cmpResult = 0;
-@@ -2839,6 +2897,11 @@ bool FreeDVReporterDialog::FreeDVReporterDataModel::isFiltered_(ReporterData* da
+@@ -2839,6 +2932,11 @@ bool FreeDVReporterDialog::FreeDVReporterDataModel::isFiltered_(ReporterData* da
                          rowNum = data->frequency / 1000000.0;
                      }
                      break;
@@ -755,23 +679,7 @@ index 6e6943f55..0b21847bb 100644
                  default:
                      break;
              }
-@@ -2925,7 +2988,6 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::setReporter(std::shared_ptr<
-         reporter_->setOnUserConnectFn(FreeDVReporter::ConnectionDataFn());
-         reporter_->setOnUserDisconnectFn(FreeDVReporter::ConnectionDataFn());
-         reporter_->setOnFrequencyChangeFn(FreeDVReporter::FrequencyChangeFn());
--        reporter_->setOnSidebandChangeFn(FreeDVReporter::SidebandChangeFn());
-         reporter_->setOnTransmitUpdateFn(FreeDVReporter::TxUpdateFn());
-         reporter_->setOnReceiveUpdateFn(FreeDVReporter::RxUpdateFn());
- 
-@@ -2949,7 +3011,6 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::setReporter(std::shared_ptr<
-             reporter_->setOnUserConnectFn(std::bind(&FreeDVReporterDialog::FreeDVReporterDataModel::onUserConnectFn_, this, _1, _2, _3, _4, _5, _6, _7));
-             reporter_->setOnUserDisconnectFn(std::bind(&FreeDVReporterDialog::FreeDVReporterDataModel::onUserDisconnectFn_, this, _1, _2, _3, _4, _5, _6, _7));
-             reporter_->setOnFrequencyChangeFn(std::bind(&FreeDVReporterDialog::FreeDVReporterDataModel::onFrequencyChangeFn_, this, _1, _2, _3, _4, _5));
--            reporter_->setOnSidebandChangeFn(std::bind(&FreeDVReporterDialog::FreeDVReporterDataModel::onSidebandChangeFn_, this, _1, _2));
-             reporter_->setOnTransmitUpdateFn(std::bind(&FreeDVReporterDialog::FreeDVReporterDataModel::onTransmitUpdateFn_, this, _1, _2, _3, _4, _5, _6, _7));
-             reporter_->setOnReceiveUpdateFn(std::bind(&FreeDVReporterDialog::FreeDVReporterDataModel::onReceiveUpdateFn_, this, _1, _2, _3, _4, _5, _6, _7));
- 
-@@ -3072,6 +3133,7 @@ int FreeDVReporterDialog::FreeDVReporterDataModel::Compare (const wxDataViewItem
+@@ -3072,6 +3170,7 @@ int FreeDVReporterDialog::FreeDVReporterDataModel::Compare (const wxDataViewItem
              result = leftData->version.CmpNoCase(rightData->version);
              break;
          case FREQUENCY_COL:
@@ -779,7 +687,7 @@ index 6e6943f55..0b21847bb 100644
              result = compareNumbers(leftData->frequency, rightData->frequency);
              break;
          case TX_MODE_COL:
-@@ -3324,6 +3386,9 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::GetValue (wxVariant &variant
+@@ -3324,6 +3423,9 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::GetValue (wxVariant &variant
              case FREQUENCY_COL:
                  variant = wxVariant(row->freqString);
                  break;
@@ -789,23 +697,7 @@ index 6e6943f55..0b21847bb 100644
              case STATUS_COL:
                  variant = wxVariant(row->status);
                  break;
-@@ -3388,10 +3453,24 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::refreshAllRows()
-     	}
- 
-         bool updated = false;
--        wxString frequencyString = frequencyDisplayString_(kvp.second->frequency, kvp.second->sideband);
-+        double frequencyUserReadable = kvp.second->frequency / 1000.0;
-+        wxString frequencyString;
-+        
-+        if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
-+        {
-+            frequencyString = wxNumberFormatter::ToString(frequencyUserReadable, 1);
-+        }
-+        else
-+        {
-+            frequencyUserReadable /= 1000.0;
-+            frequencyString = wxNumberFormatter::ToString(frequencyUserReadable, 4);
-+        }
+@@ -3392,6 +3494,9 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::refreshAllRows()
          
          updated |= kvp.second->freqString != frequencyString;
          kvp.second->freqString = frequencyString;
@@ -815,7 +707,7 @@ index 6e6943f55..0b21847bb 100644
  
          // Refresh cardinal vs. degree directions. (There's no direction to
          // or from somewhere that isn't a usable grid square.)
-@@ -3611,6 +3690,7 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::onUserConnectFn_(std::string
+@@ -3611,6 +3716,7 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::onUserConnectFn_(std::string
  
          temp->version = version;
          temp->freqString = parent_->UNKNOWN_STR;
@@ -823,24 +715,7 @@ index 6e6943f55..0b21847bb 100644
          temp->userMessage = parent_->UNKNOWN_STR;
          temp->transmitting = false;
          
-@@ -3779,12 +3859,23 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::onFrequencyChangeFn_(std::st
-                 return;
-             }
- 
--            wxString frequencyString = frequencyDisplayString_(frequencyHz, iter->second->sideband);
-+            double frequencyUserReadable = frequencyHz / 1000.0;
-+            wxString frequencyString;
-+            
-+            if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
-+            {
-+                frequencyString = wxNumberFormatter::ToString(frequencyUserReadable, 1);
-+            }
-+            else
-+            {
-+                frequencyUserReadable /= 1000.0;
-+                frequencyString = wxNumberFormatter::ToString(frequencyUserReadable, 4);
-+            }
-             auto lastUpdateTime = makeValidTime_(lastUpdate, iter->second->lastUpdateDate);
+@@ -3784,7 +3890,7 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::onFrequencyChangeFn_(std::st
  
              auto sortingColumn = parent_->m_listSpots->GetSortingColumn();
              bool isChanged = 
@@ -849,7 +724,7 @@ index 6e6943f55..0b21847bb 100644
                  (isSortingColumn_(sortingColumn, LAST_UPDATE_DATE_COL) && iter->second->lastUpdate != lastUpdateTime);
              bool isDataChanged = 
                  (iter->second->frequency != frequencyHz ||
-@@ -3792,6 +3883,7 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::onFrequencyChangeFn_(std::st
+@@ -3792,6 +3898,7 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::onFrequencyChangeFn_(std::st
              
              iter->second->frequency = frequencyHz;
              iter->second->freqString = frequencyString;
@@ -857,91 +732,19 @@ index 6e6943f55..0b21847bb 100644
              iter->second->lastUpdate = lastUpdateTime;
  
              if (iter->second->isVisible)
-@@ -3805,39 +3897,6 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::onFrequencyChangeFn_(std::st
-     fnQueue_.push_back(std::move(handler));
- }
- 
--void FreeDVReporterDialog::FreeDVReporterDataModel::onSidebandChangeFn_(std::string sid, IReporter::Sideband sideband)
--{
--    std::unique_lock<std::mutex> lk(fnQueueMtx_);
--    CallbackHandler handler;
--    handler.sid = std::move(sid);
--    handler.sideband = sideband;
--    handler.fn = [this](CallbackHandler& handler) {
--        std::unique_lock<std::recursive_mutex> lk(const_cast<std::recursive_mutex&>(dataMtx_));
--
--        auto iter = allReporterData_.find(handler.sid);
--        if (iter == allReporterData_.end() || iter->second->isPendingDelete ||
--            iter->second->sideband == handler.sideband)
--        {
--            return;
--        }
--
--        // (Always comes after the frequency it's on; the server sends the
--        // two together.)
--        iter->second->sideband = handler.sideband;
--        if (iter->second->frequency > 0)
--        {
--            iter->second->freqString = frequencyDisplayString_(iter->second->frequency, handler.sideband);
--        }
--
--        if (iter->second->isVisible)
--        {
--            iter->second->isPendingUpdate = true;
--        }
--    };
--
--    fnQueue_.push_back(std::move(handler));
--}
--
- void FreeDVReporterDialog::FreeDVReporterDataModel::onTransmitUpdateFn_(std::string sid, std::string lastUpdate, std::string const&, std::string const&, std::string txMode, bool transmitting, std::string lastTxDate)
- {
-     std::unique_lock<std::mutex> lk(fnQueueMtx_);
 diff --git a/src/gui/dialogs/freedv_reporter.h b/src/gui/dialogs/freedv_reporter.h
-index 6bafb0e5e..e6c878242 100644
+index 6bafb0e5e..608f57189 100644
 --- a/src/gui/dialogs/freedv_reporter.h
 +++ b/src/gui/dialogs/freedv_reporter.h
-@@ -265,11 +265,6 @@ class FreeDVReporterDialog : public wxFrame
-                  }
-              }
- 
--             IReporter::Sideband getSideband(wxDataViewItem item)
--             {
--                return item.IsOk() ? ((ReporterData*)item.GetID())->sideband : IReporter::Sideband::UNKNOWN;
--             }
--
-              uint64_t getFrequency(wxDataViewItem item)
-              {
-                 if (item.IsOk())
-@@ -387,9 +382,9 @@ class FreeDVReporterDialog : public wxFrame
-                 double headingVal;
-                 wxString heading;
-                 wxString version;
--                uint64_t frequency = 0;
--                IReporter::Sideband sideband = IReporter::Sideband::UNKNOWN;
-+                uint64_t frequency;
+@@ -390,6 +390,7 @@ class FreeDVReporterDialog : public wxFrame
+                 uint64_t frequency = 0;
+                 IReporter::Sideband sideband = IReporter::Sideband::UNKNOWN;
                  wxString freqString;
 +                wxString centreFreqString;
                  wxString status;
                  wxString txMode;
                  bool transmitting;
-@@ -447,7 +442,6 @@ class FreeDVReporterDialog : public wxFrame
-                 std::string version;
-                 bool rxOnly;
-                 uint64_t frequencyHz;
--                IReporter::Sideband sideband;
-                 std::string txMode;
-                 bool transmitting;
-                 std::string lastTxDate;
-@@ -485,7 +479,6 @@ class FreeDVReporterDialog : public wxFrame
-             void onUserConnectFn_(std::string sid, std::string lastUpdate, std::string callsign, std::string gridSquare, std::string version, bool rxOnly, std::string connectTime);
-             void onUserDisconnectFn_(std::string sid, std::string const& lastUpdate, std::string const& callsign, std::string const& gridSquare, std::string const& version, bool rxOnly, std::string const& connectTime);
-             void onFrequencyChangeFn_(std::string sid, std::string lastUpdate, std::string const& callsign, std::string const& gridSquare, uint64_t frequencyHz);
--            void onSidebandChangeFn_(std::string sid, IReporter::Sideband sideband);
-             void onTransmitUpdateFn_(std::string sid, std::string lastUpdate, std::string const& callsign, std::string const& gridSquare, std::string txMode, bool transmitting, std::string lastTxDate);
-             void onReceiveUpdateFn_(std::string sid, std::string lastUpdate, std::string const& callsign, std::string const& gridSquare, std::string receivedCallsign, float snr, std::string rxMode);
-             void onMessageUpdateFn_(std::string sid, std::string lastUpdate, std::string message);
-@@ -537,6 +530,11 @@ class FreeDVReporterDialog : public wxFrame
+@@ -537,6 +538,11 @@ class FreeDVReporterDialog : public wxFrame
          bool isSelectionPossible_ = false;
  
          void createColumn_(int col, bool visible);
@@ -953,104 +756,8 @@ index 6bafb0e5e..e6c878242 100644
          wxDataViewColumn* getColumnForModelColId_(unsigned int col);
  
          wxColour msgRowBackgroundColor;
-diff --git a/src/gui/util/FrequencyOps.h b/src/gui/util/FrequencyOps.h
-index 53fbfb430..19586606b 100644
---- a/src/gui/util/FrequencyOps.h
-+++ b/src/gui/util/FrequencyOps.h
-@@ -23,7 +23,6 @@
- #define FREQUENCY_OPS_H
- 
- #include "../../rig_control/HamlibRigController.h"
--#include "reporting/IReporter.h"
- 
- inline HamlibRigController::Mode GetModeForFrequency(uint64_t frequency, bool useAnalogModes, bool inAnalog)
- {
-@@ -55,30 +54,4 @@ inline HamlibRigController::Mode GetModeForFrequency(uint64_t frequency, bool us
-     return newMode;
- }
- 
--// Whether a mode is on the lower sideband.
--inline bool IsLowerSidebandMode(HamlibRigController::Mode mode)
--{
--    return mode == HamlibRigController::LSB || mode == HamlibRigController::DIGL;
--}
--
--// The mode to use on a frequency to be on the given sideband (e.g. another
--// station's, when going to it): as GetModeForFrequency(), but on that
--// sideband rather than the one usual there, in the radio's data mode for it
--// when that's what GetModeForFrequency() would use. UNKNOWN gives what
--// GetModeForFrequency() does.
--inline HamlibRigController::Mode GetModeForSideband(
--    uint64_t frequency, IReporter::Sideband sideband, bool useAnalogModes, bool inAnalog)
--{
--    bool analogMode = useAnalogModes || inAnalog;
--    switch (sideband)
--    {
--        case IReporter::Sideband::USB:
--            return analogMode ? HamlibRigController::USB : HamlibRigController::DIGU;
--        case IReporter::Sideband::LSB:
--            return analogMode ? HamlibRigController::LSB : HamlibRigController::DIGL;
--        default:
--            return GetModeForFrequency(frequency, useAnalogModes, inAnalog);
--    }
--}
--
- #endif // FREQUENCY_OPS_H
-\ No newline at end of file
-diff --git a/src/gui/util/test/FrequencyOpsTest.cpp b/src/gui/util/test/FrequencyOpsTest.cpp
-index f16198fd5..9dfcea5d9 100644
---- a/src/gui/util/test/FrequencyOpsTest.cpp
-+++ b/src/gui/util/test/FrequencyOpsTest.cpp
-@@ -112,39 +112,6 @@ bool upperSidebandJustOutside60MetersDigital()
-     return result;
- }
- 
--// Going to a station on the sideband it's said it's on: that sideband,
--// whatever the band's usual one, in the same kind of mode (data or not) as
--// GetModeForFrequency() would use. Not known: as GetModeForFrequency().
--bool followsGivenSideband()
--{
--    using Sideband = IReporter::Sideband;
--    bool result = true;
--    for (uint64_t frequency : { 7177000ULL, 5403500ULL, 14236000ULL })
--    {
--        for (bool useAnalog : { false, true })
--        {
--            for (bool inAnalog : { false, true })
--            {
--                bool analogMode = useAnalog || inAnalog;
--                result &= (GetModeForSideband(frequency, Sideband::LSB, useAnalog, inAnalog) ==
--                           (analogMode ? HamlibRigController::LSB : HamlibRigController::DIGL));
--                result &= (GetModeForSideband(frequency, Sideband::USB, useAnalog, inAnalog) ==
--                           (analogMode ? HamlibRigController::USB : HamlibRigController::DIGU));
--                result &= (GetModeForSideband(frequency, Sideband::UNKNOWN, useAnalog, inAnalog) ==
--                           GetModeForFrequency(frequency, useAnalog, inAnalog));
--            }
--        }
--    }
--    return result;
--}
--
--bool lowerSidebandModes()
--{
--    return IsLowerSidebandMode(HamlibRigController::LSB) && IsLowerSidebandMode(HamlibRigController::DIGL) &&
--           !IsLowerSidebandMode(HamlibRigController::USB) && !IsLowerSidebandMode(HamlibRigController::DIGU) &&
--           !IsLowerSidebandMode(HamlibRigController::AM) && !IsLowerSidebandMode(HamlibRigController::UNKNOWN);
--}
--
- }
- 
- int main()
-@@ -157,7 +124,5 @@ int main()
-     executeTestCase("upperSidebandOn60MetersDigital", upperSidebandOn60MetersDigital);
-     executeTestCase("lowerSidebandJustOutside60MetersAnalog", lowerSidebandJustOutside60MetersAnalog);
-     executeTestCase("upperSidebandJustOutside60MetersDigital", upperSidebandJustOutside60MetersDigital);
--    executeTestCase("followsGivenSideband", followsGivenSideband);
--    executeTestCase("lowerSidebandModes", lowerSidebandModes);
-     return testResult();
- }
 diff --git a/src/main.cpp b/src/main.cpp
-index 698a35ccc..53e2eb725 100644
+index 698a35ccc..dbdf33a99 100644
 --- a/src/main.cpp
 +++ b/src/main.cpp
 @@ -771,6 +771,26 @@ void MainApp::UnitTest_()
@@ -1126,232 +833,52 @@ index 698a35ccc..53e2eb725 100644
      }
  
      m_textBits->SetLabel(BITS_UNK_LABEL);
-@@ -1553,7 +1557,6 @@ MainFrame::MainFrame(wxWindow *parent) : TopFrame(parent, wxID_ANY, wxT("FreeDV
-     m_panelSNR = nullptr;
- 
-     suppressFreqModeUpdates_ = false;
--    reportedSideband_ = IReporter::Sideband::UNKNOWN;
-     lastBand_ = BAND_OTHER;
-     
-     tools->AppendSeparator();
-@@ -1828,8 +1831,7 @@ void MainFrame::restoreCallsignListFromCsv_()
- 
-     for (auto& csvLine : lines)
-     {
--        // CSV columns: date,time,callsign,mode,frequency_hz,snr_db, then
--        // sideband in files started since that was added (not used here).
-+        // CSV columns: date,time,callsign,mode,frequency_hz,snr_db
-         std::istringstream ss(csvLine);
-         std::string date, time, callsign, mode, freqStr, snrStr;
-         if (!std::getline(ss, date, ',')) continue;
-@@ -1837,7 +1839,7 @@ void MainFrame::restoreCallsignListFromCsv_()
-         if (!std::getline(ss, callsign, ',')) continue;
-         if (!std::getline(ss, mode, ',')) continue;
-         if (!std::getline(ss, freqStr, ',')) continue;
--        if (!std::getline(ss, snrStr, ',')) continue;
-+        if (!std::getline(ss, snrStr)) continue;
- 
-         // (std::stoull() takes a minus sign, and wraps what follows it into
-         // a huge frequency: only digits are taken.)
-@@ -3206,9 +3208,6 @@ void MainFrame::startReporting_()
-                 {
-                     obj->transmit(freedvInterface.getCurrentTxModeStr(), g_tx.load(std::memory_order_acquire));
-                     obj->freqChange(wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency);
--                    // (The reporters made here start out not knowing the
--                    // sideband.)
--                    obj->sidebandChange(reportedSideband_);
-                 }
-             });
+@@ -4801,7 +4805,8 @@ void MainFrame::onQsyRequestUIThread_(QsyRequestArgs* args)
          }
-@@ -4731,7 +4730,7 @@ void MainFrame::initializeFreeDVReporter_()
-     m_reporterDialog->refreshLayout();
-     
-     // Set up QSY request handler
--    wxGetApp().m_sharedReporterObject->setOnQSYRequestWithSidebandFn(std::bind(&MainFrame::onQsyRequest_, this, _1, _2, _3, _4));
-+    wxGetApp().m_sharedReporterObject->setOnQSYRequestFn(std::bind(&MainFrame::onQsyRequest_, this, _1, _2, _3));
-     
-     auto txStatus = g_tx.load(std::memory_order_acquire);
-     if (!freedvInterface.isRunning())
-@@ -4742,14 +4741,11 @@ void MainFrame::initializeFreeDVReporter_()
-     {
-         wxGetApp().m_sharedReporterObject->transmit(freedvInterface.getCurrentTxModeStr(), txStatus);
-         wxGetApp().m_sharedReporterObject->freqChange(wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency);
--        // (Not a repeat: the FreeDVReporter made above is new, and doesn't
--        // know the sideband until told. It then keeps it across reconnects.)
--        wxGetApp().m_sharedReporterObject->sidebandChange(reportedSideband_);
-     }
-     wxGetApp().m_sharedReporterObject->connect();
- }
- 
--void MainFrame::onQsyRequest_(std::string callsign, uint64_t freqHz, std::string message, IReporter::Sideband sideband)
-+void MainFrame::onQsyRequest_(std::string callsign, uint64_t freqHz, std::string message)
- {
-     // A separate object needs to be created here since wxWidgets doesn't support more
-     // than two arguments for CallAfter().
-@@ -4758,7 +4754,6 @@ void MainFrame::onQsyRequest_(std::string callsign, uint64_t freqHz, std::string
-     args->callsign = std::move(callsign);
-     args->freqHz = freqHz;
-     args->message = std::move(message);
--    args->sideband = sideband;
- 
-     CallAfter(&MainFrame::onQsyRequestUIThread_, args);
- }
-@@ -4769,43 +4764,21 @@ void MainFrame::onQsyRequestUIThread_(QsyRequestArgs* args)
-     std::string callsign = args->callsign;
-     uint64_t freqHz = args->freqHz;
-     std::string message = args->message;
--    IReporter::Sideband sideband = args->sideband;
-     delete args;
- 
--    wxString fmtMsg;
--    wxString sidebandString;
--    if (sideband == IReporter::Sideband::USB || sideband == IReporter::Sideband::LSB)
--    {
--        // The sideband they're on, where they've said.
--        sidebandString = (sideband == IReporter::Sideband::USB) ? wxT("USB") : wxT("LSB");
--        // TRANSLATORS: First %s is a callsign, second %s is a frequency and third %s is the sideband (USB or LSB).
--        fmtMsg = _("%s has requested that you QSY to %s kHz %s.");
--    }
--    else
--    {
--        // TRANSLATORS: First %s is a callsign, second %s is a frequency.
--        fmtMsg = _("%s has requested that you QSY to %s kHz.");
--    }
-+    // TRANSLATORS: First %s is a callsign, second %s is a frequency.
-+    wxString fmtMsg = _("%s has requested that you QSY to %s kHz.");
-         
-     if (!wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
-     {
--        if (!sidebandString.IsEmpty())
--        {
--            // TRANSLATORS: First %s is a callsign, second %s is a frequency and third %s is the sideband (USB or LSB).
--            fmtMsg = _("%s has requested that you QSY to %s MHz %s.");
--        }
--        else
--        {
--            // TRANSLATORS: First %s is a callsign, second %s is a frequency.
--            fmtMsg = _("%s has requested that you QSY to %s MHz.");
--        }
-+        // TRANSLATORS: First %s is a callsign, second %s is a frequency.
-+        fmtMsg = _("%s has requested that you QSY to %s MHz.");
      }
          
 -    wxString freqString = reportFrequencyString_(freqHz);
 +    // (As the frequency box shows it, dial or centre: it's put there below.)
 +    wxString freqString = wxGetApp().dialToDisplayedFrequency(freqHz);
      
--    wxString fullMessage = sidebandString.IsEmpty() ?
--        wxString::Format(fmtMsg, callsign, freqString) :
--        wxString::Format(fmtMsg, callsign, freqString, sidebandString);
-+    wxString fullMessage = wxString::Format(fmtMsg, callsign, freqString);
-     int dialogStyle = wxOK | wxICON_INFORMATION | wxCENTRE;
-         
-     auto rigController = snapshotRigFrequencyController();
-@@ -4827,25 +4800,8 @@ void MainFrame::onQsyRequestUIThread_(QsyRequestArgs* args)
-     auto answer = ShowMessageDialog(messageDialog);
-     if (answer == wxID_YES)
-     {
--        // On their sideband too, while there (see getCurrentMode_()).
--        wxGetApp().followSideband(freqHz, sideband);
--
--        // This will implicitly cause Hamlib to change the frequency and mode
--        // (OnChangeReportFrequency())... Compared as OnChangeReportFrequency()
--        // does, not with what's in the box: "14.25" typed in is already
--        // 14.2500.
+     wxString fullMessage = sidebandString.IsEmpty() ?
+         wxString::Format(fmtMsg, callsign, freqString) :
+@@ -4834,7 +4839,7 @@ void MainFrame::onQsyRequestUIThread_(QsyRequestArgs* args)
+         // (OnChangeReportFrequency())... Compared as OnChangeReportFrequency()
+         // does, not with what's in the box: "14.25" typed in is already
+         // 14.2500.
 -        bool frequencyChanges = freqString != reportFrequencyString_(
--            wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency);
-+        // This will implicitly cause Hamlib to change the frequency and mode.
++        bool frequencyChanges = freqString != wxGetApp().dialToDisplayedFrequency(
+             wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency);
          m_cboReportFrequency->SetValue(freqString);
--
--        // ...if the frequency changes. If FreeDV's already there, it may
--        // still need to change sideband.
--        auto rigController = snapshotRigFrequencyController();
--        if (!frequencyChanges && rigController != nullptr && sideband != IReporter::Sideband::UNKNOWN &&
--            wxGetApp().appConfiguration.rigControlConfiguration.hamlibEnableFreqModeChanges)
--        {
--            rigController->setMode(getCurrentMode_());
--        }
-     }
- }
  
 diff --git a/src/main.h b/src/main.h
-index 24f120db9..0c97e6996 100644
+index 24f120db9..b8d3b8728 100644
 --- a/src/main.h
 +++ b/src/main.h
-@@ -236,48 +236,25 @@ class MainApp : public wxApp
-         std::shared_ptr<FreeDVReporter> m_sharedReporterObject;
+@@ -268,6 +268,21 @@ class MainApp : public wxApp
+                 m_followedSideband : IReporter::Sideband::UNKNOWN;
+         }
          
-         std::vector<std::shared_ptr<IReporter> > m_reporters;
-+        
 +        // RADE V2's centre frequency, above the dial (V2 is USB only).
 +        static constexpr int64_t RADE_V2_CENTRE_OFFSET_HZ = 1500;
- 
--        // The sideband of the station FreeDV last went to (by double-clicking
--        // it in FreeDV Reporter, or accepting its QSY request), if it said:
--        // the radio's put on that sideband while it stays on that station's
--        // frequency, rather than the one usual there (see
--        // GetModeForSideband()). Once FreeDV's somewhere else, it's forgotten
--        // (see forgetFollowedSidebandUnlessAt()), so coming back later to the
--        // same frequency is on the usual sideband again.
--        void followSideband(uint64_t frequencyHz, IReporter::Sideband sideband)
--        {
--            m_followedSidebandFrequency = roundToFrequencyStep_(frequencyHz);
--            m_followedSideband = sideband;
--        }
++
 +        // What's added to a dial frequency to show it in the GUI: the centre
 +        // offset when centre frequencies are to be shown, except in analog,
 +        // where the radio's SSB dial frequency is shown. Display only: FreeDV
 +        // keeps, sends and logs dial frequencies.
 +        int64_t frequencyDisplayOffsetHz();
- 
--        // Called whenever FreeDV's frequency changes (typed or chosen in, or
--        // from the radio): forgets the followed sideband unless that's still
--        // its frequency.
--        void forgetFollowedSidebandUnlessAt(uint64_t frequencyHz)
--        {
--            if (m_followedSidebandFrequency != 0 && roundToFrequencyStep_(frequencyHz) != m_followedSidebandFrequency)
--            {
--                m_followedSidebandFrequency = 0;
--                m_followedSideband = IReporter::Sideband::UNKNOWN;
--            }
--        }
++
 +        // Whether the GUI's showing centre frequencies right now.
 +        bool showingCentreFrequency() { return frequencyDisplayOffsetHz() != 0; }
 +
 +        // A dial frequency as the GUI shows it.
 +        wxString dialToDisplayedFrequency(uint64_t dialHz);
- 
--        IReporter::Sideband followedSidebandAt(uint64_t frequencyHz) const
--        {
--            return (m_followedSidebandFrequency != 0 && roundToFrequencyStep_(frequencyHz) == m_followedSidebandFrequency) ?
--                m_followedSideband : IReporter::Sideband::UNKNOWN;
--        }
--        
++
          bool                loadConfig();
          bool                saveConfig();
  
--    private:
--        // To the 100 Hz FreeDV keeps its own frequency to.
--        static uint64_t roundToFrequencyStep_(uint64_t frequencyHz) { return (frequencyHz + 50) / 100 * 100; }
--        uint64_t m_followedSidebandFrequency = 0;
--        IReporter::Sideband m_followedSideband = IReporter::Sideband::UNKNOWN;
--    public:
--
-         // misc
-         float      m_channel_snr_dB;
- 
-@@ -651,10 +628,6 @@ class MainFrame : public TopFrame
-         float      vk_rx_sync_time;
-         bool suppressFreqModeUpdates_;
-         bool firstFreqUpdateOnConnect_;
--
--        // The sideband last told to the reporters (see reportSideband_()).
--        IReporter::Sideband reportedSideband_;
--        void reportSideband_(IReporter::Sideband sideband);
-         FilterFrequency lastBand_;
-         // Restore-point: the TX/tune level that was active when we entered the
-         // current band (or when Enable was first clicked for that band). Restore
-@@ -774,9 +747,11 @@ class MainFrame : public TopFrame
+@@ -774,9 +789,11 @@ class MainFrame : public TopFrame
          void executeOnUiThreadAndWait_(std::function<void()> fn);
          
          void updateReportingFreqList_();
@@ -1365,20 +892,8 @@ index 24f120db9..0c97e6996 100644
          void addReportFrequencyToList_(wxString const& freq);
          
          void initializeFreeDVReporter_();
-@@ -817,10 +792,9 @@ class MainFrame : public TopFrame
-             std::string callsign;
-             uint64_t freqHz;
-             std::string message;
--            IReporter::Sideband sideband;
-         };
- 
--        void onQsyRequest_(std::string callsign, uint64_t freqHz, std::string message, IReporter::Sideband sideband);
-+        void onQsyRequest_(std::string callsign, uint64_t freqHz, std::string message);
-         void onQsyRequestUIThread_(QsyRequestArgs* args);
-         
-         bool isFrequencyControlEnabled_()
 diff --git a/src/ongui.cpp b/src/ongui.cpp
-index 772ec85d9..864ab2c75 100644
+index 772ec85d9..caead6118 100644
 --- a/src/ongui.cpp
 +++ b/src/ongui.cpp
 @@ -16,6 +16,7 @@
@@ -1406,68 +921,7 @@ index 772ec85d9..864ab2c75 100644
              colInfo.SetText(_("MHz"));
          }
          m_lastReportedCallsignListView->SetColumn(1, colInfo);
-@@ -414,30 +415,6 @@ void MainFrame::onFrequencyModeChange_(IRigFrequencyController*, uint64_t freq,
-             return;
-         }
- 
--        // The sideband goes to the reporters along with the frequency, so
--        // only when that's the radio's: one typed in (manual frequency
--        // reporting) may well not be what the radio is on.
--        IReporter::Sideband sideband = IReporter::Sideband::UNKNOWN;
--        if (!wxGetApp().appConfiguration.reportingConfiguration.reportingEnabled ||
--            !wxGetApp().appConfiguration.reportingConfiguration.manualFrequencyReporting)
--        {
--            if (mode == IRigFrequencyController::USB || mode == IRigFrequencyController::DIGU)
--            {
--                sideband = IReporter::Sideband::USB;
--            }
--            else if (mode == IRigFrequencyController::LSB || mode == IRigFrequencyController::DIGL)
--            {
--                sideband = IReporter::Sideband::LSB;
--            }
--        }
--        // (Sent ahead of the frequency below, so for a moment the new sideband
--        // goes with the old frequency: the reverse order has the same moment
--        // the other way round. The server batches the two, so its clients
--        // usually see both at once. Where the frequency isn't sent below, the
--        // radio's frequency is stale or isn't being reported, and FreeDV's
--        // still reporting the frequency it was on.)
--        reportSideband_(sideband);
--
-         // Update string value.
-         switch(mode)
-         {
-@@ -486,18 +463,17 @@ void MainFrame::onFrequencyModeChange_(IRigFrequencyController*, uint64_t freq,
- 
-         auto newFreq = wholeFreq * 100;
- 
--        // Update color based on the mode and current frequency: the mode FreeDV
--        // would put the radio in there (on the usual sideband, or a station's
--        // after going to it), or for digital, either mode on that sideband.
--        auto expectedMode = GetModeForSideband(
--            newFreq, wxGetApp().followedSidebandAt(newFreq),
--            wxGetApp().appConfiguration.rigControlConfiguration.hamlibUseAnalogModes, g_analog);
--        bool isSidebandMode =
--            mode == IRigFrequencyController::USB || mode == IRigFrequencyController::DIGU ||
--            mode == IRigFrequencyController::LSB || mode == IRigFrequencyController::DIGL;
--        bool isMatchingMode = g_analog ?
--            (mode == expectedMode) :
--            (isSidebandMode && IsLowerSidebandMode(mode) == IsLowerSidebandMode(expectedMode));
-+        // Widest 60 meter allocation is 5.250-5.450 MHz per https://en.wikipedia.org/wiki/60-meter_band.
-+        bool is60MeterBand = newFreq >= 5250000 && newFreq <= 5450000;
-+
-+        // Update color based on the mode and current frequency.
-+        bool isUsbFreq = newFreq >= 10000000 || is60MeterBand;
-+        bool isLsbFreq = newFreq < 10000000 && !is60MeterBand;
-+
-+        bool isMatchingMode =
-+            (!g_analog && (mode == IRigFrequencyController::USB || mode == IRigFrequencyController::DIGU)) ||
-+            (g_analog && isUsbFreq && (mode == IRigFrequencyController::USB)) ||
-+            (g_analog && isLsbFreq && (mode == IRigFrequencyController::LSB));
- 
-         if (isMatchingMode)
-         {
-@@ -519,16 +495,8 @@ void MainFrame::onFrequencyModeChange_(IRigFrequencyController*, uint64_t freq,
+@@ -519,16 +520,8 @@ void MainFrame::onFrequencyModeChange_(IRigFrequencyController*, uint64_t freq,
              !wxGetApp().appConfiguration.reportingConfiguration.reportingEnabled ||
              !wxGetApp().appConfiguration.reportingConfiguration.manualFrequencyReporting))
          {
@@ -1486,17 +940,7 @@ index 772ec85d9..864ab2c75 100644
              
              // Set internal reporting frequency to ensure we don't immediately request
              // a frequency change from the radio (i.e. if rapidly changing frequency
-@@ -537,9 +505,6 @@ void MainFrame::onFrequencyModeChange_(IRigFrequencyController*, uint64_t freq,
-             // here.
-             auto oldFreq = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency.get();
-             wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency = newFreq;
--            // (The radio tuned elsewhere, e.g. by its own dial: as when a
--            // frequency's typed in, see OnChangeReportFrequency().)
--            wxGetApp().forgetFollowedSidebandUnlessAt(newFreq);
-             if (oldFreq != newFreq)
-             {
-                 for (auto& ptr : wxGetApp().m_reporters)
-@@ -550,6 +515,9 @@ void MainFrame::onFrequencyModeChange_(IRigFrequencyController*, uint64_t freq,
+@@ -550,6 +543,9 @@ void MainFrame::onFrequencyModeChange_(IRigFrequencyController*, uint64_t freq,
              
              m_cboReportFrequency->SetValue(freqString);
          }
@@ -1506,76 +950,15 @@ index 772ec85d9..864ab2c75 100644
          m_txtModeStatus->Refresh();
  
          // Auto-save outgoing band levels, then load the new band's levels
-@@ -597,31 +565,10 @@ void MainFrame::onRadioDisconnected_(IRigController*)
+@@ -597,6 +593,7 @@ void MainFrame::onRadioDisconnected_(IRigController*)
      CallAfter([&]() {
          m_txtModeStatus->SetLabel(_("unk"));
          m_txtModeStatus->Enable(false);
--
--        // Nothing's known about the sideband without the radio.
--        reportSideband_(IReporter::Sideband::UNKNOWN);
 +        updateFreqBoxTooltip_();
-     });
- }
  
--//-------------------------------------------------------------------------
--// reportSideband_(): tells the reporters which sideband the radio is on
--// (UNKNOWN if not known), if that's changed. On the UI thread, as
--// m_reporters is changed there.
--//-------------------------------------------------------------------------
--void MainFrame::reportSideband_(IReporter::Sideband sideband)
--{
--    if (sideband == reportedSideband_)
--    {
--        return;
--    }
--
--    reportedSideband_ = sideband;
--    for (auto& ptr : wxGetApp().m_reporters)
--    {
--        ptr->sidebandChange(sideband);
--    }
--}
--
- //-------------------------------------------------------------------------
- // onRigPttChange_(): called (from the rig control thread) once the radio
- // has acknowledged a PTT change.
-@@ -1893,11 +1840,8 @@ void MainFrame::OnTogBtnTune(wxCommandEvent&)
- HamlibRigController::Mode MainFrame::getCurrentMode_()
- {
-     bool useAnalog = g_analog.load(std::memory_order_relaxed);
--    uint64_t frequency = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency;
--    // (On the sideband of a station FreeDV's gone to, while it's there.)
--    return GetModeForSideband(
--        frequency,
--        wxGetApp().followedSidebandAt(frequency),
-+    return GetModeForFrequency(
-+        wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency, 
-         wxGetApp().appConfiguration.rigControlConfiguration.hamlibUseAnalogModes,
-         useAnalog);
- }
-@@ -1941,11 +1885,8 @@ void MainFrame::OnTogBtnAnalogClick (wxCommandEvent& event)
-         // Request mode change on the radio side
-         auto currentMode = getCurrentMode_();
- 
--        // The shift is for going between sidebands: digital is usually on
--        // USB, but on a station's own sideband after going to it (and then
--        // stays on it in analog too).
-         constexpr int LSB_USB_FREQ_SHIFT_HZ = 3000;
--        if (IsLowerSidebandMode(currentMode) && !IsLowerSidebandMode(oldMode) && g_analog)
-+        if (currentMode == HamlibRigController::LSB && g_analog)
-         {
-             // If analog is enabled, we should add +3 kHz to the frequency to 
-             // ensure we're still listening to the same passband that we were
-@@ -1954,7 +1895,7 @@ void MainFrame::OnTogBtnAnalogClick (wxCommandEvent& event)
-                 wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency + LSB_USB_FREQ_SHIFT_HZ;
-             rigController->setFrequency(wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency);
-         }
--        else if (IsLowerSidebandMode(oldMode) && !IsLowerSidebandMode(currentMode) && !g_analog)
-+        else if (oldMode == HamlibRigController::LSB && !g_analog)
-         {
-             // Revert previous mode shift.
-             wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency = 
-@@ -1974,6 +1915,14 @@ void MainFrame::OnTogBtnAnalogClick (wxCommandEvent& event)
+         // Nothing's known about the sideband without the radio.
+         reportSideband_(IReporter::Sideband::UNKNOWN);
+@@ -1974,6 +1971,14 @@ void MainFrame::OnTogBtnAnalogClick (wxCommandEvent& event)
          rigController->setMode(currentMode);
      }
  
@@ -1590,7 +973,7 @@ index 772ec85d9..864ab2c75 100644
      g_State.store(0, std::memory_order_release);
      g_prev_State.store(0, std::memory_order_release);;
      freedvInterface.getCurrentRxModemStats()->snr_est = 0;
-@@ -2148,7 +2097,7 @@ void MainFrame::OnChangeReportFrequency( wxCommandEvent& )
+@@ -2148,7 +2153,7 @@ void MainFrame::OnChangeReportFrequency( wxCommandEvent& )
      wxString freqStr = m_cboReportFrequency->GetValue();
      auto oldFreq = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency.get();
  
@@ -1599,7 +982,7 @@ index 772ec85d9..864ab2c75 100644
  
      // Whether what's in the box can be used: empty (no frequency) or a
      // frequency.
-@@ -2160,6 +2109,10 @@ void MainFrame::OnChangeReportFrequency( wxCommandEvent& )
+@@ -2160,6 +2165,10 @@ void MainFrame::OnChangeReportFrequency( wxCommandEvent& )
              freqStr, wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz);
          hz = (hz + 50) / 100 * 100;
  
@@ -1610,18 +993,7 @@ index 772ec85d9..864ab2c75 100644
          if (hz > 0)
          {
              wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency = hz;
-@@ -2187,10 +2140,6 @@ void MainFrame::OnChangeReportFrequency( wxCommandEvent& )
-     {
-         log_info("Request frequency change to %" PRIu64 " Hz", wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency.get());
- 
--        // Somewhere other than the station whose sideband FreeDV went to:
--        // the sideband usual here, now and if FreeDV comes back.
--        wxGetApp().forgetFollowedSidebandUnlessAt(wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency);
--
-         // Report current frequency to reporters
-         for (auto& ptr : wxGetApp().m_reporters)
-         {
-@@ -2211,6 +2160,8 @@ void MainFrame::OnChangeReportFrequency( wxCommandEvent& )
+@@ -2211,6 +2220,8 @@ void MainFrame::OnChangeReportFrequency( wxCommandEvent& )
          }
      }
  
@@ -1630,7 +1002,7 @@ index 772ec85d9..864ab2c75 100644
      if (m_reporterDialog != nullptr)
      {
          m_reporterDialog->refreshQSYButtonState();
-@@ -2273,12 +2224,6 @@ void MainFrame::OnCenterRx(wxCommandEvent&)
+@@ -2273,12 +2284,6 @@ void MainFrame::OnCenterRx(wxCommandEvent&)
  
  // The frequency typed or shown in the box as the predefined list shows it
  // (rounded to 100 Hz, as it's used), or empty if it isn't a frequency.
@@ -1643,7 +1015,7 @@ index 772ec85d9..864ab2c75 100644
  wxString MainFrame::reportFrequencyListString_(wxString const& text)
  {
      return ReportingConfiguration::ListedFrequency(
-@@ -2289,16 +2234,18 @@ wxString MainFrame::reportFrequencyListString_(wxString const& text)
+@@ -2289,16 +2294,18 @@ wxString MainFrame::reportFrequencyListString_(wxString const& text)
  // predefined list in its place in ascending order, and saves the list.
  void MainFrame::addReportFrequencyToList_(wxString const& freq)
  {
@@ -1665,7 +1037,7 @@ index 772ec85d9..864ab2c75 100644
      wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyList = list;
      wxGetApp().appConfiguration.save(pConfig);
  
-@@ -2316,7 +2263,7 @@ void MainFrame::OnReportFrequencyContextMenu(wxContextMenuEvent&)
+@@ -2316,7 +2323,7 @@ void MainFrame::OnReportFrequencyContextMenu(wxContextMenuEvent&)
  
      wxString freq = reportFrequencyListString_(m_cboReportFrequency->GetValue());
      auto const& list = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyList.get();
@@ -1674,7 +1046,7 @@ index 772ec85d9..864ab2c75 100644
      wxString units = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz ? _("kHz") : _("MHz");
  
      wxMenu menu;
-@@ -2391,7 +2338,7 @@ void MainFrame::OnReportFrequencyItemDelete(int item)
+@@ -2391,7 +2398,7 @@ void MainFrame::OnReportFrequencyItemDelete(int item)
          return;
      }
  
@@ -1683,7 +1055,7 @@ index 772ec85d9..864ab2c75 100644
      auto list = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyList.get();
      auto it = std::find(list.begin(), list.end(), freq);
      if (it != list.end())
-@@ -2406,42 +2353,90 @@ void MainFrame::OnReportFrequencyItemDelete(int item)
+@@ -2406,42 +2413,90 @@ void MainFrame::OnReportFrequencyItemDelete(int item)
  
  void MainFrame::updateReportingFreqList_()
  {
@@ -1808,94 +1180,11 @@ index 7c4f91d96..ec19dd5c0 100644
      yyjson_mut_obj_add_bool(doc, reporting, "freedvReporterEnabled", reportingConfig.freedvReporterEnabled.get());
      yyjson_mut_obj_add_bool(doc, reporting, "pskReporterEnabled", reportingConfig.pskReporterEnabled.get());
      yyjson_mut_obj_add_bool(doc, reporting, "freedvReporterForcedOff", reportingConfig.freedvReporterForcedOff.get());
-diff --git a/test/gui/freedvtest/reporter.py b/test/gui/freedvtest/reporter.py
-index 315235af2..4e5fd2af2 100644
---- a/test/gui/freedvtest/reporter.py
-+++ b/test/gui/freedvtest/reporter.py
-@@ -333,13 +333,8 @@ class Station:
- 
-     # -- What this station reports ----------------------------------------
- 
--    def set_frequency(self, frequency_hz, sideband=None):
--        """Reports a frequency and, if given, the sideband ("USB", "LSB",
--        or "" for not known) the station's radio is on."""
--        data = {"freq": frequency_hz}
--        if sideband is not None:
--            data["sideband"] = sideband
--        self._run(self._client.emit("freq_change", data))
-+    def set_frequency(self, frequency_hz):
-+        self._run(self._client.emit("freq_change", {"freq": frequency_hz}))
- 
-     def transmit(self, mode, transmitting):
-         self._run(self._client.emit("tx_report", {"mode": mode, "transmitting": transmitting}))
-@@ -351,13 +346,10 @@ class Station:
-     def set_message(self, message):
-         self._run(self._client.emit("message_update", {"message": message}))
- 
--    def request_qsy(self, callsign, frequency_hz, message="", sideband=None):
--        """Asks the given station to change to a frequency (and, if given,
--        sideband: "USB" or "LSB")."""
--        data = {"dest_sid": self.sid_of(callsign), "frequency": frequency_hz, "message": message}
--        if sideband is not None:
--            data["sideband"] = sideband
--        self._run(self._client.emit("qsy_request", data))
-+    def request_qsy(self, callsign, frequency_hz, message=""):
-+        """Asks the given station to change to a frequency."""
-+        self._run(self._client.emit(
-+            "qsy_request", {"dest_sid": self.sid_of(callsign), "frequency": frequency_hz, "message": message}))
- 
-     def hide(self):
-         self._run(self._client.emit("hide_self"))
-diff --git a/test/gui/test_log_qso.py b/test/gui/test_log_qso.py
-index 6cbb32f18..037b554d7 100644
---- a/test/gui/test_log_qso.py
-+++ b/test/gui/test_log_qso.py
-@@ -88,16 +88,13 @@ def check_nothing_logged(logger, what):
-     check_equal(logger.messages(WsjtxListener.STATUS), [], what + " (status)")
- 
- 
--def write_csv_log(path, rows, sideband=None):
-+def write_csv_log(path, rows):
-     """Creates the file that FreeDV fills its list of callsigns from on
--    startup. Rows are (date and time, callsign, frequency in Hz, SNR). With
--    a sideband, the file has the sideband column that files started since
--    it was added have, with that in it."""
-+    startup. Rows are (date and time, callsign, frequency in Hz, SNR)."""
-     with open(path, "w") as f:
--        f.write("date,time,callsign,mode,frequency_hz,snr_db%s\n" % (",sideband" if sideband is not None else ""))
-+        f.write("date,time,callsign,mode,frequency_hz,snr_db\n")
-         for moment, callsign, frequency, snr in rows:
--            f.write("%s,%s,%s,RADEV2,%d,%d%s\n" % (moment[:10], moment[11:], callsign, frequency, snr,
--                                                  "," + sideband if sideband is not None else ""))
-+            f.write("%s,%s,%s,RADEV2,%d,%d\n" % (moment[:10], moment[11:], callsign, frequency, snr))
- 
- 
- def choose_callsign(app, row):
-@@ -244,9 +241,8 @@ def test_callsign_list():
-         heard = [("2026-03-04 05:06:07", "K1ABC", 7177000, 4), ("2026-03-04 21:43:02", "VK5DGR", 14236000, 11)]
- 
-         for use_utc in [False, True]:
--            # The newest is listed first. (Once from a file from before the
--            # sideband column was added, and once from one with it.)
--            write_csv_log(csv_log, heard, sideband="USB" if use_utc else None)
-+            # The newest is listed first.
-+            write_csv_log(csv_log, heard)
-             moment = time.strptime(heard[1][0], "%Y-%m-%d %H:%M:%S")
-             heard_at = calendar.timegm(moment) if use_utc else time.mktime(moment)
- 
 diff --git a/test/gui/test_reporter.py b/test/gui/test_reporter.py
-index bcd6cc1c3..6207d81ae 100644
+index bcd6cc1c3..87ea65fa1 100644
 --- a/test/gui/test_reporter.py
 +++ b/test/gui/test_reporter.py
-@@ -30,14 +30,13 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
- import freedvtest
- import freedvtest.audio
- from freedvtest.audio import VirtualAudioDevices, device
--from freedvtest.reporter import ReporterError, ReporterServer
--from freedvtest.rigctld import Rigctld, RigctldError
-+from freedvtest.reporter import ReporterServer
- 
- LIST = "reporter.listSpots"
+@@ -37,7 +37,7 @@ LIST = "reporter.listSpots"
  
  # The list's columns, by ID.
  (CALLSIGN, LOCATOR, DISTANCE, HEADING, VERSION, FREQUENCY, TX_MODE, STATUS, MESSAGE, LAST_TX, RX_CALLSIGN, SNR,
@@ -1904,24 +1193,7 @@ index bcd6cc1c3..6207d81ae 100644
  
  # Who FreeDV reports as. (Not the callsign used by FreeDV's other tests, as
  # the server keeps that one to itself.)
-@@ -131,14 +130,10 @@ def stop_modem(app):
-     check_equal(app.state()["running"], False, "Running after pressing Stop")
- 
- 
--def quit_and_check_log(app, with_hamlib=False):
-+def quit_and_check_log(app):
-     check_equal(app.message_boxes(), [], "Errors displayed")
-     check_equal(app.quit(), 0, "FreeDV's exit code")
--    # (With a radio, Hamlib has its own idea of what's worth calling an
--    # error, as in test_rig_control.py.)
--    errors = [line for line in app.log().splitlines()
--              if (" ERROR " in line or " FATAL " in line) and
--              not (with_hamlib and "HamlibRigController.cpp" in line)]
-+    errors = [line for line in app.log().splitlines() if " ERROR " in line or " FATAL " in line]
-     check_equal(errors, [], "Errors logged by FreeDV")
- 
- 
-@@ -203,7 +198,7 @@ def wait_for_color(app, callsign, expected, timeout=15):
+@@ -203,7 +203,7 @@ def wait_for_color(app, callsign, expected, timeout=15):
  
  def column_titles(app, shown_only=True):
      return [column["title"] for column in app.columns(LIST)
@@ -1930,28 +1202,7 @@ index bcd6cc1c3..6207d81ae 100644
  
  
  def sort_order(app):
-@@ -1154,9 +1149,7 @@ def test_row_actions():
-             app.activate_row(LIST, (CALLSIGN, "K1ABC"))
-             app.wait_until(lambda: app.get("main.cboReportFrequency")["value"] == "7.1770", timeout=15,
-                            description="FreeDV's radio to be tuned to K1ABC's frequency")
--            # (Followed by the radio's sideband, with a server that passes
--            # that on.)
--            wait_for_cell(app, CALLSIGN_OF_FREEDV, FREQUENCY, lambda text: text.split(" ")[0] == "7.1770", timeout=45)
-+            wait_for_cell(app, CALLSIGN_OF_FREEDV, FREQUENCY, "7.1770", timeout=45)
-             check_equal([row[CALLSIGN] for row in app.rows(LIST) if row["selected"]], [],
-                         "Selected station after double-clicking")
-             app.activate_row(LIST, (CALLSIGN, "VK5DGR"))
-@@ -1428,8 +1421,7 @@ def test_qsy_with_radio():
-                             "Messages displayed")
-                 app.wait_until(lambda: frequency() == accepted, timeout=15,
-                                description="FreeDV to change frequency (it's on %s)" % frequency())
--                wait_for_cell(app, CALLSIGN_OF_FREEDV, FREQUENCY,
--                              lambda text: text.replace(",", "").split(" ")[0] == accepted,
-+                wait_for_cell(app, CALLSIGN_OF_FREEDV, FREQUENCY, lambda text: text.replace(",", "") == accepted,
-                               timeout=45)
- 
-                 stop_modem(app)
-@@ -1546,6 +1538,8 @@ def test_sort_every_column():
+@@ -1546,6 +1546,8 @@ def test_sort_every_column():
              for column in app.columns(LIST):
                  if column["title"].strip() == "":
                      continue  # what fills the space to the right of the last column
@@ -1960,336 +1211,28 @@ index bcd6cc1c3..6207d81ae 100644
                  column_id = column["id"]
                  app.click_column(LIST, column_id)
                  check_equal(sort_order(app), (column_id, True), "Sort order after clicking %r" % column["title"])
-@@ -2812,324 +2806,69 @@ def test_frequency_in_khz():
+@@ -2812,6 +2814,70 @@ def test_frequency_in_khz():
  
              quit_and_check_log(app)
  
--def require_sidebands(viewer, callsign):
--    """Skips the scenario if the server doesn't pass on the sideband of a
--    station that's just reported one (servers from before it was)."""
--    try:
--        viewer.wait_for_event("freq_change", callsign, where=lambda data: "sideband" in data, timeout=5)
--    except ReporterError:
--        raise freedvtest.audio.Unavailable("this FreeDV Reporter server doesn't pass on sidebands")
--
--
--def start_radio():
--    """Starts a radio for FreeDV to control (see freedvtest.rigctld), or skips
--    the scenario if there's no rigctld to be one."""
--    try:
--        radio = Rigctld()
--        radio.__enter__()
--        return radio
--    except RigctldError as e:
--        raise freedvtest.audio.Unavailable(str(e))
--
--
--def radio_settings(server, radio):
--    settings = reporter_settings(server.hostname)
--    settings.update(audio_settings())
--    settings.update({"/Reporting/ManualFrequencyReporting": False, "/Hamlib/UseForPTT": True,
--                     "/Hamlib/RigNameStr": Rigctld.RIG_NAME, "/Hamlib/SerialPort": radio.address})
--    return settings
--
--
--def test_sideband():
--    """The sideband each station's radio is on (USB or LSB), where it says:
--    shown after its frequency, and FreeDV's own reported from its radio's
--    mode, following the radio."""
--    with ReporterServer() as server:
--        probe = server.station("K1ABC", "FN42")
--        probe.set_frequency(14236000, "USB")
--        viewer = server.viewer()
--        require_sidebands(viewer, "K1ABC")
--
--        server.station("VK5DGR", "QF02").set_frequency(7177000, "LSB")
--        server.station("W6XYZ", "CM87").set_frequency(28330000)
--
--        radio = start_radio()
--        try:
--            radio.set_frequency(14236000)
--            with audio_devices(), freedvtest.start(settings=radio_settings(server, radio)) as app:
--                open_reporter(app)
--
--                # Shown after the frequency, where the station says.
--                wait_for_cell(app, "K1ABC", FREQUENCY, "14.2360 USB")
--                wait_for_cell(app, "VK5DGR", FREQUENCY, "7.1770 LSB")
--                wait_for_cell(app, "W6XYZ", FREQUENCY, "28.3300")
--
--                # A new sideband on the same frequency, then not saying.
--                probe.set_frequency(14236000, "LSB")
--                wait_for_cell(app, "K1ABC", FREQUENCY, "14.2360 LSB")
--                probe.set_frequency(14236000, "")
--                wait_for_cell(app, "K1ABC", FREQUENCY, "14.2360")
--                probe.set_frequency(14236000, "USB")
--                wait_for_cell(app, "K1ABC", FREQUENCY, "14.2360 USB")
--
--                # Still sorted by the frequency itself.
--                app.click_column(LIST, FREQUENCY)
--                order = [row[CALLSIGN] for row in app.rows(LIST)]
--                check_equal([c for c in order if c in ("VK5DGR", "K1ABC", "W6XYZ")] in
--                            (["VK5DGR", "K1ABC", "W6XYZ"], ["W6XYZ", "K1ABC", "VK5DGR"]), True,
--                            "Sorted by frequency (%s)" % ", ".join(order))
--
--                # FreeDV's own: digital modes put the radio on USB.
--                start_modem(app)
--                app.wait_until(lambda: app.get("main.textModeStatus")["label"] != "unk",
--                               description="FreeDV to connect to the radio")
--                viewer.wait_for_event("freq_change", CALLSIGN_OF_FREEDV,
--                                      where=lambda data: data.get("sideband") == "USB", timeout=20)
--                wait_for_cell(app, CALLSIGN_OF_FREEDV, FREQUENCY, "14.2360 USB", timeout=30)
--
--                # Following the radio: on LSB, then a mode that has neither.
--                radio.command("M LSB 2400")
--                viewer.wait_for_event("freq_change", CALLSIGN_OF_FREEDV,
--                                      where=lambda data: data.get("sideband") == "LSB", timeout=20)
--                wait_for_cell(app, CALLSIGN_OF_FREEDV, FREQUENCY, "14.2360 LSB", timeout=30)
--                # (Each sent with the frequency it's on.)
--                frequencies = [data["freq"] for data in viewer.events("freq_change", CALLSIGN_OF_FREEDV)
--                               if data.get("sideband") in ("USB", "LSB")]
--                check_equal(set(frequencies), {14236000}, "Frequencies FreeDV reported with a sideband")
--
--                radio.command("M AM 6000")
--                viewer.wait_for_event("freq_change", CALLSIGN_OF_FREEDV,
--                                      where=lambda data: data.get("sideband") == "", timeout=20)
--                wait_for_cell(app, CALLSIGN_OF_FREEDV, FREQUENCY, "14.2360", timeout=30)
--
--                stop_modem(app)
--                quit_and_check_log(app, with_hamlib=True)
--        finally:
--            radio.__exit__(None, None, None)
--
--
--def test_sideband_follow():
--    """Going to a station that's said which sideband it's on, by
--    double-clicking it or accepting its QSY request, puts the radio on that
--    sideband as well as its frequency (in the radio's data mode, as for
--    digital anywhere); asking a station to QSY tells it which sideband to
--    come to."""
--    with ReporterServer() as server:
--        vk5dgr = server.station("VK5DGR", "QF02")
--        vk5dgr.set_frequency(7177000, "LSB")
--        viewer = server.viewer()
--        require_sidebands(viewer, "VK5DGR")
--        # USB, on a band where LSB is usual.
--        k1abc = server.station("K1ABC", "FN42")
--        k1abc.set_frequency(7200000, "USB")
--        # Hasn't said.
--        w6xyz = server.station("W6XYZ", "CM87")
--        w6xyz.set_frequency(7210000)
--
--        radio = start_radio()
--        try:
--            radio.set_frequency(14236000)
--            radio_mode_before = radio.mode()
--            with audio_devices(), freedvtest.start(settings=radio_settings(server, radio)) as app:
--                open_reporter(app)
--                start_modem(app)
--                app.wait_until(lambda: app.get("main.textModeStatus")["label"] != "unk",
--                               description="FreeDV to connect to the radio")
--                # (Listed by frequency.)
--                wait_for_callsigns(app, ["VK5DGR", "K1ABC", "W6XYZ", CALLSIGN_OF_FREEDV])
--
--                def wait_for_radio(frequency, mode, what):
--                    try:
--                        app.wait_until(lambda: (radio.frequency(), radio.mode()) == (frequency, mode), timeout=15)
--                    except freedvtest.FreeDVError:
--                        check_equal((radio.frequency(), radio.mode()), (frequency, mode), what)
--
--                def wait_for_reported(frequency, sideband):
--                    viewer.wait_for_event("freq_change", CALLSIGN_OF_FREEDV, timeout=20,
--                                          where=lambda data: (data["freq"], data.get("sideband")) == (frequency, sideband))
--
--                # Double-clicking: the station's sideband, in data mode.
--                app.activate_row(LIST, (CALLSIGN, "VK5DGR"))
--                wait_for_radio(7177000, "PKTLSB", "Radio after double-clicking VK5DGR (LSB)")
--                wait_for_reported(7177000, "LSB")
--                app.wait_until(lambda: app.get("main.textModeStatus")["label"] == "LSB-D", timeout=15,
--                               description="the mode shown to be LSB-D")
--                # ...and it stays there: FreeDV doesn't put it back.
--                time.sleep(3)
--                check_equal((radio.frequency(), radio.mode()), (7177000, "PKTLSB"), "Radio a while later")
--
--                # Asking K1ABC over: on our sideband.
--                app.select_row(LIST, (CALLSIGN, "K1ABC"))
--                app.click("reporter.btnSendQSY")
--                request = k1abc.wait_for_event("qsy_request")
--                check_equal((request["frequency"], request.get("sideband")), (7177000, "LSB"),
--                            "QSY request received by K1ABC")
--                app.message_boxes(clear=True)
--
--                app.activate_row(LIST, (CALLSIGN, "K1ABC"))
--                wait_for_radio(7200000, "PKTUSB", "Radio after double-clicking K1ABC (USB on 40 m)")
--                wait_for_reported(7200000, "USB")
--
--                # A station that hasn't said: the sideband usual for digital.
--                app.activate_row(LIST, (CALLSIGN, "W6XYZ"))
--                wait_for_radio(7210000, "PKTUSB", "Radio after double-clicking W6XYZ (sideband not said)")
--
--                # Being asked over, on LSB on 20 m.
--                app.answer_next_message_box("yes")
--                vk5dgr.request_qsy(CALLSIGN_OF_FREEDV, 14250000, sideband="LSB")
--                app.wait_until(lambda: app.message_boxes(), description="the QSY request to be displayed")
--                check_equal([box["message"].replace(",", "") for box in app.message_boxes(clear=True)],
--                            ["VK5DGR has requested that you QSY to 14.2500 MHz LSB. "
--                             "Would you like to change to that frequency now?"], "Messages displayed")
--                wait_for_radio(14250000, "PKTLSB", "Radio after accepting VK5DGR's QSY request")
--                wait_for_reported(14250000, "LSB")
--
--                def accept_qsy(station, frequency, sideband):
--                    app.answer_next_message_box("yes")
--                    station.request_qsy(CALLSIGN_OF_FREEDV, frequency, sideband=sideband)
--                    app.wait_until(lambda: app.message_boxes(), description="the QSY request to be displayed")
--                    app.message_boxes(clear=True)
--
--                # Asked to stay on the same frequency, on the other sideband,
--                # and back again.
--                accept_qsy(k1abc, 14250000, "USB")
--                wait_for_radio(14250000, "PKTUSB", "Radio after accepting K1ABC's QSY request (same frequency)")
--                accept_qsy(vk5dgr, 14250000, "LSB")
--                wait_for_radio(14250000, "PKTLSB", "Radio after accepting VK5DGR's QSY request (same frequency)")
--
--                # Stop and Start: still there (Start puts the radio back on
--                # FreeDV's frequency, and on the sideband it followed).
--                stop_modem(app)
--                wait_for_radio(14236000, radio_mode_before, "Radio after Stop (back where it was before Start)")
--                start_modem(app)
--                wait_for_radio(14250000, "PKTLSB", "Radio after Start again")
--                # (Where it settles: on the way there, the radio can pass
--                # through the mode it had before Stop.)
--                time.sleep(3)
--                check_equal((radio.frequency(), radio.mode()), (14250000, "PKTLSB"), "Radio a while after Start")
--
--                # Typing a frequency in: back to the usual sideband. Coming
--                # back to VK5DGR's frequency later is on the usual one too:
--                # its sideband's forgotten once FreeDV's left.
--                app.set_value("main.cboReportFrequency", "7.1500")
--                wait_for_radio(7150000, "PKTUSB", "Radio after typing in a frequency")
--                app.set_value("main.cboReportFrequency", "14.2500")
--                wait_for_radio(14250000, "PKTUSB", "Radio after coming back to VK5DGR's frequency")
--
--                # So is leaving by turning the radio's dial. (Asked there
--                # while the same frequency's typed in shorter, with the box
--                # still being typed in: FreeDV's still at 14.2500, so the
--                # request changes only the sideband.)
--                app.focus("main.cboReportFrequency")
--                app.set_value("main.cboReportFrequency", "14.25")
--                accept_qsy(vk5dgr, 14250000, "LSB")
--                wait_for_radio(14250000, "PKTLSB", "Radio after accepting VK5DGR's QSY request again")
--                app.focus("main.cboReportFrequency", lost=True)
--                radio.set_frequency(14240000)
--                app.wait_until(lambda: app.get("main.cboReportFrequency")["value"] == "14.2400", timeout=15,
--                               description="FreeDV to follow the radio's dial")
--                app.set_value("main.cboReportFrequency", "14.2500")
--                wait_for_radio(14250000, "PKTUSB", "Radio after the dial left VK5DGR's frequency and came back")
 +def test_centre_frequency_column():
 +    """With centre frequencies shown (Settings, Display), the Center
 +    Frequency column can be shown beside Frequency, giving each station's
 +    dial frequency + 1.5kHz; with dial frequencies it isn't on offer."""
 +    def centre_column(app):
 +        return [column for column in app.columns(LIST) if column["id"] == CENTRE_FREQUENCY][0]
- 
--                stop_modem(app)
--                quit_and_check_log(app, with_hamlib=True)
--        finally:
--            radio.__exit__(None, None, None)
--
--
--def test_sideband_manual():
--    """With frequencies reported by hand (Manual Frequency Reporting), the
--    sideband isn't reported: the frequency typed in may well not be where
--    the radio is, so its sideband says nothing about it."""
--    with ReporterServer() as server:
--        probe = server.station("K1ABC", "FN42")
--        probe.set_frequency(14236000, "USB")
--        viewer = server.viewer()
--        require_sidebands(viewer, "K1ABC")
--
--        radio = start_radio()
++
 +    def in_show_menu(app):
-         try:
--            radio.set_frequency(14236000)
--            settings = radio_settings(server, radio)
--            settings["/Reporting/ManualFrequencyReporting"] = True
--            with audio_devices(), freedvtest.start(settings=settings) as app:
--                open_reporter(app)
--                start_modem(app)
--                # (The radio's on USB-D once FreeDV's set it up.)
--                app.wait_until(lambda: app.get("main.textModeStatus")["label"] == "USB-D", timeout=20,
--                               description="FreeDV to put the radio on USB-D")
--                radio.command("M LSB 2400")
--                app.wait_until(lambda: app.get("main.textModeStatus")["label"] == "LSB", timeout=20,
--                               description="FreeDV to see the radio on LSB")
--                viewer.wait_for_event("freq_change", CALLSIGN_OF_FREEDV,
--                                      where=lambda data: data["freq"] == FREQUENCY_OF_FREEDV)
--                # (A rig poll or two after the radio's mode is known.)
--                time.sleep(3)
--                sidebands = {data.get("sideband") for data in viewer.events("freq_change", CALLSIGN_OF_FREEDV)}
--                check_equal(sidebands, {""}, "Sidebands FreeDV reported")
--                wait_for_cell(app, CALLSIGN_OF_FREEDV, FREQUENCY, "14.2360")
--
--                stop_modem(app)
--                quit_and_check_log(app, with_hamlib=True)
--        finally:
--            radio.__exit__(None, None, None)
++        try:
 +            app.menu_checked("Show/Center Frequency", window="reporter")
 +            return True
 +        except freedvtest.CommandError:
 +            return False
- 
--
--def test_sideband_analog():
--    """Switching to analog, and back, on a band where that means changing
--    sideband, with a radio FreeDV can retune: FreeDV isn't listed while it's in
--    analog, and coming back tells the server the frequency the radio's actually
--    on once the 3 kHz shift is undone, rather than leaving it on where FreeDV
--    was before going in."""
-     with ReporterServer() as server:
--        viewer = server.viewer()
++
++    with ReporterServer() as server:
 +        server.station("K1ABC", "FN42").set_frequency(14236000)
 +        server.station("W6XYZ", "DM13").set_frequency(7174000)
- 
--        radio = start_radio()
--        try:
--            radio.set_frequency(7177000)
--            settings = radio_settings(server, radio)
--            settings["/Reporting/Frequency"] = 7177000
--            with audio_devices(), freedvtest.start(settings=settings) as app:
--                open_reporter(app)
--                start_modem(app)
--                app.wait_until(lambda: "USB" in radio.mode(), timeout=20,
--                               description="FreeDV to put the radio on its digital mode")
--                digital = radio.mode()
--                viewer.wait_for_event("freq_change", CALLSIGN_OF_FREEDV,
--                                      where=lambda data: data["freq"] == 7177000, timeout=20)
--
--                # 40m: analog is on the lower sideband, so the radio goes 3 kHz
--                # up to stay on the stretch of the band it was hearing. FreeDV
--                # isn't listed while in analog, so what it does there (including
--                # a QSY) isn't reported.
--                app.click("main.btnAnalog")
--                app.wait_until(lambda: radio.mode() == "LSB" and radio.frequency() == 7180000, timeout=20,
--                               description="the radio to go to LSB on 7.1800")
--                app.wait_until(lambda: CALLSIGN_OF_FREEDV not in viewer.callsigns(), timeout=20,
--                               description="FreeDV to be hidden from the server")
--
--                # QSY while there.
--                app.set_value("main.cboReportFrequency", "7.1600")
--                app.wait_until(lambda: radio.frequency() == 7160000, timeout=20,
--                               description="the radio to follow to 7.1600")
--
--                # Back to digital: the shift's undone, and coming back on view
--                # tells the server where the radio actually is rather than
--                # leaving it on where FreeDV was before going to analog.
--                app.click("main.btnAnalog")
--                app.wait_until(lambda: radio.mode() == digital and radio.frequency() == 7157000, timeout=20,
--                               description="the radio back on %s at 7.1570" % digital)
--                app.wait_until(lambda: CALLSIGN_OF_FREEDV in viewer.callsigns(), timeout=20,
--                               description="FreeDV to be listed again")
--                viewer.wait_for_event("freq_change", CALLSIGN_OF_FREEDV,
--                                      where=lambda data: data["freq"] == 7157000, timeout=20)
--                wait_for_cell(app, CALLSIGN_OF_FREEDV, FREQUENCY,
--                              lambda text: text.replace(",", "").split(" ")[0] == "7.1570")
++
 +        with freedvtest.start(settings=reporter_settings(server.hostname,
 +                                                         **{"/Reporting/FrequencyAsCentre": True})) as app:
 +            open_reporter(app)
@@ -2323,11 +1266,7 @@ index bcd6cc1c3..6207d81ae 100644
 +            check_equal(sort_order(app), (CENTRE_FREQUENCY, False), "Sort order after clicking Ctr MHz again")
 +            wait_for_callsigns(app, ["K1ABC", "W6XYZ"])
 +            quit_and_check_log(app)
- 
--                stop_modem(app)
--                quit_and_check_log(app, with_hamlib=True)
--        finally:
--            radio.__exit__(None, None, None)
++
 +        # With dial frequencies, the column and its menu item go, even though
 +        # it was left shown.
 +        with freedvtest.start(settings=reporter_settings(server.hostname,
@@ -2339,10 +1278,11 @@ index bcd6cc1c3..6207d81ae 100644
 +            check_equal(centre_column(app)["shown"], False, "Center Frequency column shown")
 +            wait_for_cell(app, "K1ABC", FREQUENCY, "14.2360")
 +            quit_and_check_log(app)
- 
- 
- SCENARIOS = {
-@@ -3154,6 +2893,7 @@ SCENARIOS = {
++
+ def require_sidebands(viewer, callsign):
+     """Skips the scenario if the server doesn't pass on the sideband of a
+     station that's just reported one (servers from before it was)."""
+@@ -3154,6 +3220,7 @@ SCENARIOS = {
      "qsy_with_radio": test_qsy_with_radio,
      "new_callsign": test_new_callsign,
      "sort_every_column": test_sort_every_column,
@@ -2350,17 +1290,6 @@ index bcd6cc1c3..6207d81ae 100644
      "tied_and_missing_times": test_tied_and_missing_times,
      "numeric_filters": test_numeric_filters,
      "dark_appearance": test_dark_appearance,
-@@ -3165,10 +2905,6 @@ SCENARIOS = {
-     "window_position": test_window_position,
-     "connection_burst": test_connection_burst,
-     "frequency_in_khz": test_frequency_in_khz,
--    "sideband": test_sideband,
--    "sideband_follow": test_sideband_follow,
--    "sideband_manual": test_sideband_manual,
--    "sideband_analog": test_sideband_analog,
- }
- 
- 
 diff --git a/test/gui/test_settings.py b/test/gui/test_settings.py
 index 4bb9f01a2..d0f6532e0 100644
 --- a/test/gui/test_settings.py
