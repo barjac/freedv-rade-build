@@ -1,46 +1,48 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index c9cf39287..298b8a77d 100644
+index 96d22937e..707071761 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -931,7 +931,7 @@ endforeach(scenario)
+@@ -939,7 +939,7 @@ endforeach(scenario)
  # These also need a window manager to be running and, other than live_view
  # (which is skipped if the public FreeDV Reporter server can't be reached), the
  # Python packages listed in test/gui/freedvtest/reporter.py.
--foreach(scenario live_view stations sorting sorted_updates updates_while_sorted display_options damaged_layout sort_every_column tied_and_missing_times band_filter column_filters numeric_filters idle_filter columns status_message status_message_flags text_filters saved_filters selection qsy qsy_with_radio row_actions selected_row_then_removed turn_off off_at_start settings_while_running new_callsign window window_position connection_burst frequency_in_khz sideband sideband_follow sideband_manual sideband_analog)
-+foreach(scenario live_view stations sorting sorted_updates updates_while_sorted display_options damaged_layout sort_every_column centre_frequency_column tied_and_missing_times band_filter column_filters numeric_filters idle_filter columns status_message status_message_flags text_filters saved_filters selection qsy qsy_with_radio row_actions selected_row_then_removed turn_off off_at_start settings_while_running new_callsign window window_position connection_burst frequency_in_khz sideband sideband_follow sideband_manual sideband_analog)
+-foreach(scenario live_view stations sorting sorted_updates updates_while_sorted display_options damaged_layout sort_every_column tied_and_missing_times band_filter column_filters numeric_filters idle_filter columns status_message status_message_flags text_filters saved_filters selection qsy qsy_with_radio row_actions selected_row_then_removed turn_off off_at_start settings_while_running new_callsign refused_callsign window window_position connection_burst frequency_in_khz sideband sideband_follow sideband_manual sideband_analog)
++foreach(scenario live_view stations sorting sorted_updates updates_while_sorted display_options damaged_layout sort_every_column centre_frequency_column tied_and_missing_times band_filter column_filters numeric_filters idle_filter columns status_message status_message_flags text_filters saved_filters selection qsy qsy_with_radio row_actions selected_row_then_removed turn_off off_at_start settings_while_running new_callsign refused_callsign window window_position connection_burst frequency_in_khz sideband sideband_follow sideband_manual sideband_analog)
      add_test(NAME gui_reporter_${scenario}
               COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/test/gui/test_reporter.py ${scenario})
      set_tests_properties(gui_reporter_${scenario} PROPERTIES LABELS gui SKIP_RETURN_CODE 77)
-@@ -947,7 +947,7 @@ if(LINUX)
+@@ -955,7 +955,7 @@ if(LINUX)
      freedv_set_test_pass_criteria(gui_reporter_dark_appearance)
  endif(LINUX)
  
--foreach(scenario buttons audio audio_tests radio ptt_test rig_control frequency_list frequency_list_from_main_window reporting voice_keyer display modem_and_debugging invalid_numbers invalid_grid_square saved_invalid_grid_square out_of_range_config ptt_key_names auto_start while_running opened_while_running)
-+foreach(scenario buttons audio audio_tests radio ptt_test rig_control frequency_list frequency_list_from_main_window reporting voice_keyer display centre_frequency_display modem_and_debugging invalid_numbers invalid_grid_square saved_invalid_grid_square out_of_range_config ptt_key_names auto_start while_running opened_while_running)
+-foreach(scenario buttons audio audio_tests radio ptt_test rig_control frequency_list frequency_list_from_main_window reporting voice_keyer display modem_and_debugging invalid_numbers invalid_grid_square saved_invalid_grid_square invalid_callsign saved_invalid_callsign out_of_range_config ptt_key_names auto_start while_running opened_while_running)
++foreach(scenario buttons audio audio_tests radio ptt_test rig_control frequency_list frequency_list_from_main_window reporting voice_keyer display centre_frequency_display modem_and_debugging invalid_numbers invalid_grid_square saved_invalid_grid_square invalid_callsign saved_invalid_callsign out_of_range_config ptt_key_names auto_start while_running opened_while_running)
      add_test(NAME gui_settings_${scenario}
               COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/test/gui/test_settings.py ${scenario})
      set_tests_properties(gui_settings_${scenario} PROPERTIES LABELS gui SKIP_RETURN_CODE 77)
 diff --git a/USER_MANUAL.md b/USER_MANUAL.md
-index 7352b5ada..5385ce5b1 100644
+index 522a5a38e..789db70e7 100644
 --- a/USER_MANUAL.md
 +++ b/USER_MANUAL.md
-@@ -300,6 +300,25 @@ FreeDV has standardized on upper sideband for RADEV2, regardless of the location
+@@ -306,6 +306,27 @@ FreeDV has standardized on upper sideband for RADE, regardless of the location i
  
  Note that if in Analog mode, FreeDV will use the appropriate sideband for the band.  To ensure that the same portion of spectrum is used by both digital and analog modes FreeDV will adjust the radio frequency by +3kHz on the legacy LSB bands. i.e. 40, 80 and 160 meters. (For example, 7177 kHz becomes 7180 kHz when the Analog button is pushed.)
  
 +### Dial or Center Frequency
 +
 +By default FreeDV shows frequencies as your radio's USB dial reading. As RADEV2 is always on USB, its signal is centered
-+1.5kHz above the dial, and some operators prefer to see that center frequency instead. To do this, select "Center" under
-+"Frequency display" in Settings->Edit Settings->Display. With "Center" selected:
++1.5kHz above the dial, and some operators prefer to see that center frequency instead. To do this, select "Center" for
++"Show frequencies as" in Settings->Edit Settings->Rig Control, next to "Frequency entry in kHz". With "Center" selected:
 +
 +* The frequency box in the main window is labeled "Center Freq." and shows and accepts center frequencies (e.g. 14.2375
 +  for a dial of 14.2360). Hovering over it shows the matching dial frequency and the radio's mode, e.g. "14.2360MHz USB
-+  dial" (or "LSB" if the radio is on the wrong sideband).
++  dial" (or "LSB" if the radio is on the wrong sideband). Hovering over a frequency in its drop-down list shows that
++  frequency's USB dial in the same way.
 +* The Predefined Frequencies list in Settings->Edit Settings->Rig Control shows and accepts center frequencies.
 +* The waterfall and spectrum plots are labeled relative to the center of the signal (0 at the center, 1.5kHz above the dial).
-+* The Tools->FreeDV Reporter window can show an extra "Ctr" column with each station's center frequency, turned on or off
-+  with Show->Center Frequency in that window like the other columns.
++* The frequency column in the Tools->FreeDV Reporter window is titled "Ctr MHz" (or "Ctr kHz") and shows each station's
++  center frequency, without the sideband. Column filters on it take center frequencies. Resting the pointer on a
++  station's frequency for a second shows its dial frequency and the sideband it reports, e.g. "14.2360MHz USB dial".
 +
 +Only the display changes. The frequency sent to the radio, reported to FreeDV Reporter and PSK Reporter, written to
 +the log and saved in the configuration is still the dial frequency, so stations using either setting see each other on
@@ -50,16 +52,16 @@ index 7352b5ada..5385ce5b1 100644
  ## Transceiver Filters
  
  For most FreeDV use, your radio's receive and transmit filters should be set to the widest possible (typically around 3 kHz). 
-@@ -922,6 +941,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
+@@ -926,6 +947,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
      * RADE: fill in the missing high frequencies when transmitting with an 8 kHz mic (e.g. a Bluetooth headset). (PR #1614)
      * Settings: apply half duplex and the VOX tone immediately while running, allow changing the PTT key and TX/RX delay, and note which settings take effect the next time FreeDV starts. (PR #1631)
      * Settings: apply every setting while running, restarting the audio or reconnecting to the radio and reporting services as needed, once back on receive. (PR #1632, #1649)
 +    * Settings: optionally show RADEV2 frequencies as the center of the signal (dial + 1.5kHz) instead of the dial, with a matching column in FreeDV Reporter. Only the display changes. (PR #TBD) - thanks @barjac!
      * FreeDV Reporter: report which sideband (USB or LSB) the radio is on, and show other stations' after their frequencies. (PR #1644)
- 2. Bugfixes:
-     * Fix silence being mixed into the first half second of each transmission, and holes in the signal at its start. (PR #1562)
+     * Spectrum and Waterfall: show ">>>" or "<<<" beside the tuning line when a received RADE signal is too far off the frequency FreeDV is tuned to. (PR #1664)
+     * Reporting: take callsigns of up to 32 characters, including prefixes and suffixes, which RADEV2 carries. (Longer callsigns take longer to appear to other stations.) (PR #1664)
 diff --git a/src/config/ReportingConfiguration.cpp b/src/config/ReportingConfiguration.cpp
-index a7ca7de80..6e02f6498 100644
+index a7ca7de80..12c1143ad 100644
 --- a/src/config/ReportingConfiguration.cpp
 +++ b/src/config/ReportingConfiguration.cpp
 @@ -101,6 +101,7 @@ ReportingConfiguration::ReportingConfiguration()
@@ -86,15 +88,18 @@ index a7ca7de80..6e02f6498 100644
      save_(config, reportingFrequencyList);
      
      save_(config, manualFrequencyReporting);
-@@ -389,6 +392,21 @@ wxString ReportingConfiguration::ListedFrequency(wxString const& text, bool asKh
+@@ -386,9 +389,24 @@ wxString ReportingConfiguration::ListedFrequency(wxString const& text, bool asKh
+     {
+         return wxEmptyString;
+     }
++    return HzToDisplayedFrequency(hz, asKhz);
++}
++
++wxString ReportingConfiguration::HzToDisplayedFrequency(uint64_t hz, bool asKhz)
++{
      return asKhz ? wxNumberFormatter::ToString(hz / 1000.0, 1) : wxNumberFormatter::ToString(hz / 1000000.0, 4);
  }
  
-+wxString ReportingConfiguration::HzToDisplayedFrequency(uint64_t hz, bool asKhz)
-+{
-+    return asKhz ? wxNumberFormatter::ToString(hz / 1000.0, 1) : wxNumberFormatter::ToString(hz / 1000000.0, 4);
-+}
-+
 +wxString ReportingConfiguration::OffsetDisplayedFrequency(wxString const& text, bool asKhz, int64_t offsetHz)
 +{
 +    uint64_t hz = DisplayedFrequencyToHz(text, asKhz);
@@ -196,8 +201,77 @@ index 94c16dc73..445e54288 100644
  #define STEP_MINOR_F_HZ     100     // minor (ticks) freq step on Waterfall and Spectrum graticule
  #define WATERFALL_SECS_Y    30      // number of seconds represented by y axis of waterfall
  #define WATERFALL_SECS_STEP 5       // graticule y axis steps of waterfall
+diff --git a/src/gui/controls/MsgListPopup.cpp b/src/gui/controls/MsgListPopup.cpp
+index b8c467d5a..1afa4a4a0 100644
+--- a/src/gui/controls/MsgListPopup.cpp
++++ b/src/gui/controls/MsgListPopup.cpp
+@@ -74,6 +74,7 @@ wxString MsgListPopup::GetStringValue() const
+ void MsgListPopup::OnPopup()
+ {
+     picked_ = false;
++    updateItemToolTip_(wxNOT_FOUND);
+     SetStringValue(GetComboCtrl()->GetValue());
+ 
+     if (!options_.openAbove)
+@@ -140,9 +141,23 @@ void MsgListPopup::OnMouseMove(wxMouseEvent& event)
+     int item = HitTest(event.GetPosition());
+     if (item != wxNOT_FOUND)
+         SetSelection(item);
++    updateItemToolTip_(item);
+     event.Skip();
+ }
+ 
++void MsgListPopup::updateItemToolTip_(int item)
++{
++    if (!itemToolTip_ || item == toolTipItem_)
++        return;
++    toolTipItem_ = item;
++
++    wxString tip = _("Right click for more options");
++    wxString itemTip = item != wxNOT_FOUND ? itemToolTip_(item) : wxString();
++    if (!itemTip.IsEmpty())
++        tip = itemTip + wxT("\n") + tip;
++    SetToolTip(tip);
++}
++
+ void MsgListPopup::OnRightDown(wxMouseEvent& event)
+ {
+     // Select the item under the cursor for visual feedback; defer
+diff --git a/src/gui/controls/MsgListPopup.h b/src/gui/controls/MsgListPopup.h
+index a51e9e49e..912a6dfcb 100644
+--- a/src/gui/controls/MsgListPopup.h
++++ b/src/gui/controls/MsgListPopup.h
+@@ -32,6 +32,7 @@ class MsgListPopup : public wxListBox, public wxComboPopup
+ public:
+     using ContextMenuCallback = std::function<void(int)>;
+     using DeleteKeyCallback = std::function<void(int)>;
++    using ItemToolTipCallback = std::function<wxString(int)>;
+ 
+     struct Options
+     {
+@@ -48,6 +49,10 @@ public:
+     // is open. The list stays open.
+     void SetDeleteKeyCallback(DeleteKeyCallback onDeleteKey) { onDeleteKey_ = std::move(onDeleteKey); }
+ 
++    // Gives an extra line for the list's tooltip while the pointer's over an
++    // item (or an empty string for none).
++    void SetItemToolTipCallback(ItemToolTipCallback itemToolTip) { itemToolTip_ = std::move(itemToolTip); }
++
+     bool Create(wxWindow* parent) override;
+     wxWindow* GetControl() override { return this; }
+     void SetStringValue(const wxString& s) override;
+@@ -68,6 +73,9 @@ private:
+ 
+     ContextMenuCallback onRightClick_;
+     DeleteKeyCallback onDeleteKey_;
++    ItemToolTipCallback itemToolTip_;
++    int toolTipItem_ = wxNOT_FOUND;
++    void updateItemToolTip_(int item);
+     Options options_;
+     bool picked_ = false;
+     int pendingContextItem_ = wxNOT_FOUND;
 diff --git a/src/gui/controls/plot_spectrum.cpp b/src/gui/controls/plot_spectrum.cpp
-index 7ce13c622..580e9d34d 100644
+index f5fbf79c1..f637d233f 100644
 --- a/src/gui/controls/plot_spectrum.cpp
 +++ b/src/gui/controls/plot_spectrum.cpp
 @@ -291,7 +291,8 @@ void PlotSpectrum::drawGraticuleLabels_(wxGraphicsContext* ctx)
@@ -227,7 +301,7 @@ index 7ce13c622..580e9d34d 100644
              GetTextExtent(buf, &text_w, &text_h);
              ctx->DrawText(buf, x - text_w/2, (PLOT_BORDER + bottomOffset_ - YBOTTOM_TEXT_OFFSET * 2 - text_h) / 2);
          }
-@@ -506,6 +515,15 @@ void PlotSpectrum::OnMouseMiddleDown(wxMouseEvent&)
+@@ -507,6 +516,15 @@ void PlotSpectrum::OnMouseMiddleDown(wxMouseEvent&)
      clickTune(FDMDV_FCENTRE);
  }
  
@@ -244,7 +318,7 @@ index 7ce13c622..580e9d34d 100644
  {
      // Force redraw of entire control if not using RADE. This is determined
 diff --git a/src/gui/controls/plot_spectrum.h b/src/gui/controls/plot_spectrum.h
-index 7a5a78c2e..ee0f8cccb 100644
+index e1bd1354f..88f6647db 100644
 --- a/src/gui/controls/plot_spectrum.h
 +++ b/src/gui/controls/plot_spectrum.h
 @@ -39,6 +39,10 @@ class PlotSpectrum : public PlotPanel
@@ -267,7 +341,7 @@ index 7a5a78c2e..ee0f8cccb 100644
  
  #if wxCHECK_VERSION(3,2,0)
 diff --git a/src/gui/controls/plot_waterfall.cpp b/src/gui/controls/plot_waterfall.cpp
-index e9998f031..f503ef98c 100644
+index 1e7b17aef..74a8acbe0 100644
 --- a/src/gui/controls/plot_waterfall.cpp
 +++ b/src/gui/controls/plot_waterfall.cpp
 @@ -244,6 +244,16 @@ bool PlotWaterfall::repaintAll_(wxPaintEvent&)
@@ -338,29 +412,44 @@ index 76c0936a7..481da3dd4 100644
          void        OnDoubleClickCommon(wxMouseEvent& event);
  
 diff --git a/src/gui/dialogs/dlg_options.cpp b/src/gui/dialogs/dlg_options.cpp
-index 0eab4be75..5027e9c0e 100644
+index 8b407a529..54ca92ca7 100644
 --- a/src/gui/dialogs/dlg_options.cpp
 +++ b/src/gui/dialogs/dlg_options.cpp
-@@ -749,6 +749,18 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
+@@ -604,8 +604,23 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
+     m_ckboxSaveRestoreFrequency->SetToolTip(_("When checked, Start sets the radio to the frequency FreeDV last used, and Stop returns the radio to the frequency and mode it had before Start. When unchecked, FreeDV shows the radio's current frequency on Start and leaves the radio where it is on Stop."));
+     sbSizer_hamlib->Add(m_ckboxSaveRestoreFrequency, 0, static_cast<int>(wxALL) | wxALIGN_LEFT, 5);
+     
++    // Units, then dial or centre (display only), on one row.
++    wxSizer* freqDisplaySizer = new wxBoxSizer(wxHORIZONTAL);
+     m_ckboxFrequencyEntryAsKHz = new wxCheckBox(sb_hamlib, wxID_ANY, _("Frequency entry in kHz"), wxDefaultPosition, wxDefaultSize, wxCHK_2STATE);
+-    sbSizer_hamlib->Add(m_ckboxFrequencyEntryAsKHz, 0, static_cast<int>(wxALL) | wxALIGN_LEFT, 5);
++    freqDisplaySizer->Add(m_ckboxFrequencyEntryAsKHz, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
++
++    wxString freqDisplayTip = _("Center shows and takes frequencies as the center of the signal, 1.5kHz above the USB dial, including in FreeDV Reporter's Frequency column. Analog mode always shows the dial. Only the display changes: the radio, FreeDV Reporter, PSK Reporter and logs still use the dial frequency.");
++    wxStaticText* labelFreqDisplay = new wxStaticText(sb_hamlib, wxID_ANY, _("Show frequencies as:"), wxDefaultPosition, wxDefaultSize, 0);
++    labelFreqDisplay->SetToolTip(freqDisplayTip);
++    freqDisplaySizer->Add(labelFreqDisplay, 0, static_cast<int>(wxLEFT) | static_cast<int>(wxTOP) | static_cast<int>(wxBOTTOM) | wxALIGN_CENTER_VERTICAL, 5);
++    freqDisplaySizer->AddSpacer(15);
++    m_rbFrequencyDial = new wxRadioButton(sb_hamlib, wxID_ANY, _("Dial"), wxDefaultPosition, wxDefaultSize, wxRB_GROUP);
++    m_rbFrequencyDial->SetToolTip(freqDisplayTip);
++    freqDisplaySizer->Add(m_rbFrequencyDial, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
++    m_rbFrequencyCentre = new wxRadioButton(sb_hamlib, wxID_ANY, _("Center"), wxDefaultPosition, wxDefaultSize);
++    m_rbFrequencyCentre->SetToolTip(freqDisplayTip);
++    freqDisplaySizer->Add(m_rbFrequencyCentre, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
++    sbSizer_hamlib->Add(freqDisplaySizer, 0, static_cast<int>(wxALL) | wxALIGN_LEFT, 0);
+ 
+     sizerRigControl->Add(sbSizer_hamlib,0, static_cast<int>(wxALL) | static_cast<int>(wxEXPAND), 5);
+     sizerRigControl->Add(
+@@ -752,7 +767,7 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
      
      sbSizer_PlotSettings->Add(spectrumPanelControlSizer, 0, static_cast<int>(wxALL) | static_cast<int>(wxEXPAND), 5);
      sizerDisplay->Add(sbSizer_PlotSettings, 0, static_cast<int>(wxALL) | static_cast<int>(wxEXPAND), 5);
+-    
 +
-+    // Frequency display: dial or centre. Display only.
-+    wxStaticBox* sb_freqDisplay = new wxStaticBox(m_displayTab, wxID_ANY, _("Frequency display"));
-+    wxStaticBoxSizer* sbSizer_freqDisplay = new wxStaticBoxSizer(sb_freqDisplay, wxHORIZONTAL);
-+    wxString freqDisplayTip = _("Center shows and takes frequencies as the center of the signal, 1.5kHz above the USB dial, and adds a Center column to FreeDV Reporter. Analog mode always shows the dial. Only the display changes: the radio, FreeDV Reporter, PSK Reporter and logs still use the dial frequency.");
-+    m_rbFrequencyDial = new wxRadioButton(sb_freqDisplay, wxID_ANY, _("Dial"), wxDefaultPosition, wxDefaultSize, wxRB_GROUP);
-+    m_rbFrequencyDial->SetToolTip(freqDisplayTip);
-+    sbSizer_freqDisplay->Add(m_rbFrequencyDial, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
-+    m_rbFrequencyCentre = new wxRadioButton(sb_freqDisplay, wxID_ANY, _("Center"), wxDefaultPosition, wxDefaultSize);
-+    m_rbFrequencyCentre->SetToolTip(freqDisplayTip);
-+    sbSizer_freqDisplay->Add(m_rbFrequencyCentre, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
-+    sizerDisplay->Add(sbSizer_freqDisplay, 0, static_cast<int>(wxALL) | static_cast<int>(wxEXPAND), 5);
-     
      m_displayTab->SetSizer(sizerDisplay);
      
-@@ -1223,6 +1235,8 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
+     //----------------------------------------------------------------------
+@@ -1226,6 +1241,8 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
      m_btnSetPTTKey->SetName("settings.btnSetPTTKey");
      m_txtTxRxDelayMilliseconds->SetName("settings.txtTxRxDelayMilliseconds");
      m_ckboxFrequencyEntryAsKHz->SetName("settings.ckboxFrequencyEntryAsKHz");
@@ -369,7 +458,7 @@ index 0eab4be75..5027e9c0e 100644
      m_ckboxTOTTimerEnabled->SetName("settings.ckboxTOTTimerEnabled");
      m_txtTOTTimerSecs->SetName("settings.txtTOTTimerSecs");
      m_waterfallColorScheme1->SetName("settings.waterfallColorScheme1");
-@@ -1530,10 +1544,22 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
+@@ -1533,10 +1550,22 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
          m_freedvReporterMsgBackgroundColor->SetColour(msgBackgroundColor);
          m_freedvReporterMsgForegroundColor->SetColour(msgForegroundColor);
  
@@ -394,7 +483,7 @@ index 0eab4be75..5027e9c0e 100644
          }
          
          m_ckboxEnableSpacebarForPTT->SetValue(editedConfig_.enableSpaceBarForPTT);
-@@ -1557,6 +1583,8 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
+@@ -1560,6 +1589,8 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
          m_ckboxEnableFreqChangesOnly->SetValue(editedConfig_.rigControlConfiguration.hamlibEnableFreqChangesOnly);
          m_ckboxNoFreqModeChanges->SetValue(!editedConfig_.rigControlConfiguration.hamlibEnableFreqModeChanges && !editedConfig_.rigControlConfiguration.hamlibEnableFreqChangesOnly);
          m_ckboxFrequencyEntryAsKHz->SetValue(editedConfig_.reportingConfiguration.reportingFrequencyAsKhz);
@@ -403,7 +492,7 @@ index 0eab4be75..5027e9c0e 100644
          
          /* Plot settings */
          m_cbxNumSpectrumAveraging->SetSelection(editedConfig_.currentSpectrumAveraging);
-@@ -1694,7 +1722,13 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
+@@ -1697,7 +1728,13 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
              editedConfig_.waterfallColor = 2;
          }
          
@@ -418,7 +507,7 @@ index 0eab4be75..5027e9c0e 100644
          {
              m_labelEnterFreq->SetLabel(_("Enter frequency (kHz):"));
          }
-@@ -1738,7 +1772,20 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
+@@ -1741,7 +1778,20 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
          tmpList.reserve(m_freqList->GetCount());
          for (unsigned int index = 0; index < m_freqList->GetCount(); index++)
          {
@@ -440,7 +529,7 @@ index 0eab4be75..5027e9c0e 100644
          }
          editedConfig_.reportingConfiguration.reportingFrequencyList = tmpList;
          
-@@ -1990,6 +2037,7 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
+@@ -1999,6 +2049,7 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
          // The frequency units last, as the frequency list is converted to
          // what's stored using the units it was entered in.
          editedConfig_.reportingConfiguration.reportingFrequencyAsKhz = m_ckboxFrequencyEntryAsKHz->GetValue();
@@ -467,300 +556,350 @@ index 7080ebdbb..39e658e23 100644
          /* Time-Out Timer options */
          wxCheckBox    *m_ckboxTOTTimerEnabled;
 diff --git a/src/gui/dialogs/freedv_reporter.cpp b/src/gui/dialogs/freedv_reporter.cpp
-index 6e6943f55..d87bde520 100644
+index d3c9d1c2e..132a28f1c 100644
 --- a/src/gui/dialogs/freedv_reporter.cpp
 +++ b/src/gui/dialogs/freedv_reporter.cpp
-@@ -66,11 +66,14 @@ extern std::atomic<int> g_analog;
- #define LAST_RX_CALLSIGN_COL (10)
- #define SNR_COL (11)
- #define LAST_UPDATE_DATE_COL (12)
--#define RIGHTMOST_COL (LAST_UPDATE_DATE_COL + 1)
-+// (Last, as the stored column order and visibility go by these numbers; it's
-+// put beside FREQUENCY_COL by default.)
-+#define CENTRE_FREQUENCY_COL (13)
-+#define RIGHTMOST_COL (CENTRE_FREQUENCY_COL + 1)
+@@ -87,11 +87,45 @@ static bool isSortingColumn_(const wxDataViewColumn* sortingColumn, unsigned int
+     return sortingColumn != nullptr && sortingColumn->GetModelColumn() == modelCol;
+ }
  
- #define UNKNOWN_SNR_VAL (-99)
- 
--#define NUM_COLS (LAST_UPDATE_DATE_COL + 1)
-+#define NUM_COLS (CENTRE_FREQUENCY_COL + 1)
- #define RX_ONLY_STATUS "RX Only"
- #define RX_COLORING_LONG_TIMEOUT_SEC (20)
- #define RX_COLORING_SHORT_TIMEOUT_SEC (5)
-@@ -80,6 +83,19 @@ extern std::atomic<int> g_analog;
- 
- using namespace std::placeholders;
- 
-+// A station's RADE V2 centre frequency, as the Centre Freq. column shows it
-+// (V2 is USB only, so it's always above the dial).
-+static wxString centreFrequencyString_(uint64_t dialHz, wxString const& unknown)
++// Whether the Frequency column shows centre frequencies (Settings, Rig
++// Control, "Show frequencies as: Center") rather than dial frequencies.
++static bool showingCentreFrequency_()
 +{
-+    if (dialHz == 0)
-+    {
-+        return unknown;
-+    }
-+    return ReportingConfiguration::HzToDisplayedFrequency(
-+        dialHz + MainApp::RADE_V2_CENTRE_OFFSET_HZ,
-+        wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz);
++    return wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsCentre;
 +}
 +
- // Whether the list is sorted by the given model column.
- static bool isSortingColumn_(const wxDataViewColumn* sortingColumn, unsigned int modelCol)
++// A station's dial frequency as the Frequency column shows it: the dial, or
++// with Center chosen, the RADE V2 centre (V2 is USB only, so always above the
++// dial).
++static uint64_t displayedFrequencyHz_(uint64_t dialHz)
++{
++    if (dialHz != 0 && showingCentreFrequency_())
++    {
++        return dialHz + MainApp::RADE_V2_CENTRE_OFFSET_HZ;
++    }
++    return dialHz;
++}
++
++// The Frequency column's title: its units, marked "Ctr" for centre
++// frequencies.
++static wxString frequencyColumnTitle_()
++{
++    bool asKhz = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
++    if (showingCentreFrequency_())
++    {
++        // TRANSLATORS: Abbreviation of "Center" (centre frequency).
++        return asKhz ? _("Ctr kHz") : _("Ctr MHz");
++    }
++    return asKhz ? wxT("kHz") : wxT("MHz");
++}
++
+ // A station's frequency as the Frequency column shows it, in the units chosen
+ // in Settings, followed by the sideband it's on if it's said ("14.2360 USB").
++// With centre frequencies, no sideband follows (the centre's only for USB).
+ // (The column's sorted and filtered by the frequency itself, not this.)
+-static wxString frequencyDisplayString_(uint64_t frequencyHz, IReporter::Sideband sideband)
++static wxString frequencyDisplayString_(uint64_t dialHz, IReporter::Sideband sideband)
  {
-@@ -153,6 +169,12 @@ void FreeDVReporterDialog::createColumn_(int col, bool visible)
++    uint64_t frequencyHz = displayedFrequencyHz_(dialHz);
+     wxString frequencyString;
+     if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
+     {
+@@ -102,7 +136,7 @@ static wxString frequencyDisplayString_(uint64_t frequencyHz, IReporter::Sideban
+         frequencyString = wxNumberFormatter::ToString(frequencyHz / 1000.0 / 1000.0, 4);
+     }
+ 
+-    switch (sideband)
++    switch (showingCentreFrequency_() ? IReporter::Sideband::UNKNOWN : sideband)
+     {
+         case IReporter::Sideband::USB:
+             frequencyString += wxT(" USB");
+@@ -150,7 +184,7 @@ void FreeDVReporterDialog::createColumn_(int col, bool visible)
+             minWidth = 70;
+             break;
+         case FREQUENCY_COL:
+-            colName = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz ? wxT("kHz") : wxT("MHz");
++            colName = frequencyColumnTitle_();
              minWidth = 60;
              alignment = wxALIGN_RIGHT | wxALIGN_CENTRE_VERTICAL;
              break;
-+        case CENTRE_FREQUENCY_COL:
-+            // TRANSLATORS: Abbreviation of "Center" (centre frequency).
-+            colName = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz ? _("Ctr kHz") : _("Ctr MHz");
-+            minWidth = 60;
-+            alignment = wxALIGN_RIGHT | wxALIGN_CENTRE_VERTICAL;
-+            break;
-         case TX_MODE_COL:
-             colName = _("Mode");
-             minWidth = 65;
-@@ -207,7 +229,7 @@ void FreeDVReporterDialog::createColumn_(int col, bool visible)
-     }
-     auto renderer = colObj->GetRenderer();
-     renderer->SetAlignment(alignment);
--    if (col == SNR_COL)
-+    if (col == SNR_COL || col == CENTRE_FREQUENCY_COL)
-         colObj->SetAlignment(wxALIGN_RIGHT);
-     if (ellipsize)
-     {
-@@ -298,7 +320,17 @@ FreeDVReporterDialog::FreeDVReporterDialog(wxWindow* parent, wxWindowID id, cons
-                 {
-                     if (presentIndices.find(index) == presentIndices.end())
-                     {
--                        order.push_back(index);
-+                        // The Centre Freq. column goes beside the Frequency
-+                        // one when it's new to the stored order.
-+                        auto freqPos = std::find(order.begin(), order.end(), FREQUENCY_COL);
-+                        if (index == CENTRE_FREQUENCY_COL && freqPos != order.end())
-+                        {
-+                            order.insert(freqPos + 1, index);
-+                        }
-+                        else
-+                        {
-+                            order.push_back(index);
-+                        }
-                     }
-                 }
-             }
-@@ -329,6 +361,10 @@ FreeDVReporterDialog::FreeDVReporterDialog(wxWindow* parent, wxWindowID id, cons
-         {
-             log_info("Creating col %d", col);
-             auto visible = (bool)visibility.at(col);
-+            if (col == CENTRE_FREQUENCY_COL && !wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsCentre)
-+            {
-+                visible = false;
-+            }
-             createColumn_(col, visible);
-         }
-     }
-@@ -476,6 +512,11 @@ FreeDVReporterDialog::FreeDVReporterDialog(wxWindow* parent, wxWindowID id, cons
-         this->Connect(wxID_HIGHEST + 100 + item.first, wxEVT_COMMAND_MENU_SELECTED, wxCommandEventHandler(FreeDVReporterDialog::OnShowColumn));
-     }
- 
-+    // Put in the menu by updateCentreFrequencyColumn_(), while it applies.
-+    centreFreqMenuItem_ = new wxMenuItem(showMenu_, wxID_HIGHEST + 100 + CENTRE_FREQUENCY_COL, _("Center Frequency"), wxEmptyString, wxITEM_CHECK);
-+    this->Connect(wxID_HIGHEST + 100 + CENTRE_FREQUENCY_COL, wxEVT_COMMAND_MENU_SELECTED, wxCommandEventHandler(FreeDVReporterDialog::OnShowColumn));
-+    updateCentreFrequencyColumn_();
-+
-     std::vector<int> idleLongerThanMinutes { 30, 60, 90, 120 };
-     filterMenu_ = new wxMenu();
-     idleLongerThanMenu_ = new wxMenu();
-@@ -722,6 +763,12 @@ void FreeDVReporterDialog::stopTrackingPosition()
- 
- FreeDVReporterDialog::~FreeDVReporterDialog()
- {
-+    // (The menu deletes it while it's in it.)
-+    if (centreFreqMenuItem_ != nullptr && showMenu_->FindItem(centreFreqMenuItem_->GetId()) == nullptr)
-+    {
-+        delete centreFreqMenuItem_;
-+    }
-+
-     m_highlightClearTimer->Stop();
-     delete m_highlightClearTimer;
+@@ -531,6 +565,7 @@ FreeDVReporterDialog::FreeDVReporterDialog(wxWindow* parent, wxWindowID id, cons
+     m_resortTimer->Start(100);
+     m_deleteTimer = new wxTimer(this);
+     m_deleteTimer->Start(1000);
++    m_freqTipTimer = new wxTimer(this);
      
-@@ -820,6 +867,9 @@ void FreeDVReporterDialog::refreshLayout()
-     {
-         item->SetTitle("MHz");
-     }
-+    item = getColumnForModelColId_(CENTRE_FREQUENCY_COL);
-+    item->SetTitle(wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz ? _("Ctr kHz") : _("Ctr MHz"));
-+    updateCentreFrequencyColumn_();
+     // Create Set popup menu
+     setPopupMenu_ = new wxMenu();
+@@ -731,6 +766,8 @@ FreeDVReporterDialog::~FreeDVReporterDialog()
+     
+     m_deleteTimer->Stop();
+     delete m_deleteTimer;
++    m_freqTipTimer->Stop();
++    delete m_freqTipTimer;
+ 
+     m_trackFrequency->Disconnect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxCommandEventHandler(FreeDVReporterDialog::OnFilterTrackingEnable), NULL, this);
+     m_trackFreqBand->Disconnect(wxEVT_RADIOBUTTON, wxCommandEventHandler(FreeDVReporterDialog::OnFilterTrackingEnable), NULL, this);
+@@ -813,14 +850,7 @@ void FreeDVReporterDialog::refreshLayout()
+     
+     // Refresh frequency units as appropriate.
+     item = getColumnForModelColId_(FREQUENCY_COL);
+-    if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
+-    {
+-        item->SetTitle("kHz");
+-    }
+-    else
+-    {
+-        item->SetTitle("MHz");
+-    }
++    item->SetTitle(frequencyColumnTitle_());
  
      // Change direction/heading column label based on preferences
      item = getColumnForModelColId_(HEADING_COL);
-@@ -902,6 +952,44 @@ void FreeDVReporterDialog::setReporter(std::shared_ptr<FreeDVReporter> const& re
+@@ -1664,6 +1694,10 @@ void FreeDVReporterDialog::OnTimer(wxTimerEvent& event)
+     {
+         model->deallocateRemovedItems();
+     }
++    else if (event.GetTimer().GetId() == m_freqTipTimer->GetId())
++    {
++        showFrequencyTip_();
++    }
+     else
+     {
+         if (model->sortOnNextTimerInterval)
+@@ -1740,6 +1774,67 @@ void FreeDVReporterDialog::OnItemDoubleClick(wxDataViewEvent& event)
      }
  }
  
-+void FreeDVReporterDialog::updateCentreFrequencyColumn_()
++void FreeDVReporterDialog::showTipWindow_(wxString const& text, wxRect rect)
 +{
-+    bool asCentre = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsCentre;
-+    bool visible = false;
-+    wxGetApp().appConfiguration.reportingConfiguration.freedvReporterColumnVisibility.update([&](std::vector<bool>& visibility) {
-+        if ((int)visibility.size() > CENTRE_FREQUENCY_COL)
-+        {
-+            visible = visibility.at(CENTRE_FREQUENCY_COL);
-+        }
-+    });
-+
-+    // In the Show menu after Frequency, only while it applies.
-+    bool inMenu = showMenu_->FindItem(centreFreqMenuItem_->GetId()) != nullptr;
-+    if (asCentre && !inMenu)
++#if wxCHECK_VERSION(3,3,2)
++    if (!IsActive() || tipWindow_)
++#else
++    if (!IsActive() || tipWindow_ != nullptr)
++#endif  // wxCHECK_VERSION(3,3,2)
 +    {
-+        size_t pos = 0;
-+        showMenu_->FindChildItem(wxID_HIGHEST + 100 + FREQUENCY_COL, &pos);
-+        showMenu_->Insert(pos + 1, centreFreqMenuItem_);
-+    }
-+    else if (!asCentre && inMenu)
-+    {
-+        showMenu_->Remove(centreFreqMenuItem_);
-+    }
-+    if (asCentre)
-+    {
-+        centreFreqMenuItem_->Check(visible);
++        return;
 +    }
 +
-+    auto col = getColumnForModelColId_(CENTRE_FREQUENCY_COL);
-+    bool hide = !(asCentre && visible);
-+    if (col->IsHidden() != hide)
++    // Use screen coordinates to determine bounds.
++    auto pos = rect.GetPosition();
++    rect.SetPosition(ClientToScreen(pos));
++
++#if wxCHECK_VERSION(3,3,2)
++    tipWindow_ = wxTipWindow::New(m_listSpots, text, 1000, &rect);
++#else
++    tipWindow_ = new wxTipWindow(m_listSpots, text, 1000, &tipWindow_, &rect);
++#endif // wxCHECK_VERSION(3,3,2)
++    
++    tipWindow_->Connect(wxEVT_CONTEXT_MENU, wxContextMenuEventHandler(FreeDVReporterDialog::OnRightClickSpotsList), NULL, this);
++    tipWindow_->Connect(wxEVT_RIGHT_DOWN, wxMouseEventHandler(FreeDVReporterDialog::SkipMouseEvent), NULL, this);
++    tipWindow_->Connect(wxEVT_LEFT_DOWN, wxMouseEventHandler(FreeDVReporterDialog::OnLeftClickTooltip), NULL, this);
++    tipWindow_->Connect(wxEVT_MOUSEWHEEL, wxMouseEventHandler(FreeDVReporterDialog::OnMouseWheelTooltip), NULL, this);
++    
++    // Make sure we actually override behavior of needed events inside the tooltip.
++    for (auto& child : tipWindow_->GetChildren())
 +    {
-+        col->SetHidden(hide);
-+        FreeDVReporterDataModel* model = (FreeDVReporterDataModel*)spotsDataModel_.get();
-+        model->requestColumnAutosize();
++        child->Connect(wxEVT_RIGHT_DOWN, wxMouseEventHandler(FreeDVReporterDialog::SkipMouseEvent), NULL, this);
++        child->Connect(wxEVT_CONTEXT_MENU, wxContextMenuEventHandler(FreeDVReporterDialog::OnRightClickSpotsList), NULL, this);
++        child->Connect(wxEVT_LEFT_DOWN, wxMouseEventHandler(FreeDVReporterDialog::OnLeftClickTooltip), NULL, this);
++        child->Connect(wxEVT_MOUSEWHEEL, wxMouseEventHandler(FreeDVReporterDialog::OnMouseWheelTooltip), NULL, this);
 +    }
 +}
 +
- void FreeDVReporterDialog::OnShowColumn(wxCommandEvent& event)
++void FreeDVReporterDialog::showFrequencyTip_()
++{
++    if (!freqTipItem_.IsOk() || !showingCentreFrequency_())
++    {
++        return;
++    }
++
++    // Only if the pointer's still over the same Frequency cell.
++    const wxPoint pt = wxGetMousePosition();
++    wxDataViewItem item;
++    wxDataViewColumn* col = nullptr;
++    m_listSpots->HitTest(wxPoint(pt.x - m_listSpots->GetScreenPosition().x, pt.y - m_listSpots->GetScreenPosition().y), item, col);
++    if (item != freqTipItem_ || col == nullptr || col->GetModelColumn() != FREQUENCY_COL)
++    {
++        return;
++    }
++
++    FreeDVReporterDataModel* model = (FreeDVReporterDataModel*)spotsDataModel_.get();
++    wxString text = model->getDialFrequencyTip(item);
++    if (text != wxT(""))
++    {
++        showTipWindow_(text, m_listSpots->GetItemRect(item, col));
++    }
++}
++
+ void FreeDVReporterDialog::AdjustToolTip(wxMouseEvent&)
  {
-     // Invert visibility value
-@@ -2736,7 +2824,7 @@ bool FreeDVReporterDialog::FreeDVReporterDataModel::getColumnFilter(int col, int
- 
- bool FreeDVReporterDialog::FreeDVReporterDataModel::isNumericColumn_(int col)
- {
--    return col == DISTANCE_COL || col == HEADING_COL || col == FREQUENCY_COL || col == SNR_COL;
-+    return col == DISTANCE_COL || col == HEADING_COL || col == FREQUENCY_COL || col == CENTRE_FREQUENCY_COL || col == SNR_COL;
+     const wxPoint pt = wxGetMousePosition();
+@@ -1764,50 +1859,71 @@ void FreeDVReporterDialog::AdjustToolTip(wxMouseEvent&)
+         {
+             tempUserMessage_ = model->getUserMessage(item);
+             rect = m_listSpots->GetItemRect(item, col);
+-#if wxCHECK_VERSION(3,3,2)
+-            if (IsActive() && !tipWindow_ && tempUserMessage_ != wxT(""))
+-#else
+-            if (IsActive() && tipWindow_ == nullptr && tempUserMessage_ != wxT(""))
+-#endif  // wxCHECK_VERSION(3,3,2)
++            if (tempUserMessage_ != wxT(""))
+             {
+-                // Use screen coordinates to determine bounds.
+-                auto pos = rect.GetPosition();
+-                rect.SetPosition(ClientToScreen(pos));
+-
+-#if wxCHECK_VERSION(3,3,2)
+-                tipWindow_ = wxTipWindow::New(m_listSpots, tempUserMessage_, 1000, &rect);
+-#else
+-                tipWindow_ = new wxTipWindow(m_listSpots, tempUserMessage_, 1000, &tipWindow_, &rect);
+-#endif // wxCHECK_VERSION(3,3,2)
+-                
+-                tipWindow_->Connect(wxEVT_CONTEXT_MENU, wxContextMenuEventHandler(FreeDVReporterDialog::OnRightClickSpotsList), NULL, this);
+-                tipWindow_->Connect(wxEVT_RIGHT_DOWN, wxMouseEventHandler(FreeDVReporterDialog::SkipMouseEvent), NULL, this);
+-                tipWindow_->Connect(wxEVT_LEFT_DOWN, wxMouseEventHandler(FreeDVReporterDialog::OnLeftClickTooltip), NULL, this);
+-                tipWindow_->Connect(wxEVT_MOUSEWHEEL, wxMouseEventHandler(FreeDVReporterDialog::OnMouseWheelTooltip), NULL, this);
+-            
+-                // Make sure we actually override behavior of needed events inside the tooltip.
+-                for (auto& child : tipWindow_->GetChildren())
+-                {
+-                    child->Connect(wxEVT_RIGHT_DOWN, wxMouseEventHandler(FreeDVReporterDialog::SkipMouseEvent), NULL, this);
+-                    child->Connect(wxEVT_CONTEXT_MENU, wxContextMenuEventHandler(FreeDVReporterDialog::OnRightClickSpotsList), NULL, this);
+-                    child->Connect(wxEVT_LEFT_DOWN, wxMouseEventHandler(FreeDVReporterDialog::OnLeftClickTooltip), NULL, this);
+-                    child->Connect(wxEVT_MOUSEWHEEL, wxMouseEventHandler(FreeDVReporterDialog::OnMouseWheelTooltip), NULL, this);
+-                }
++                showTipWindow_(tempUserMessage_, rect);
+             }
+         }
+         else if (col->GetModelColumn() == CALLSIGN_COL)
+         {
+             tempCallsign_ = model->getCallsign(item);
+         }
++        else if (col->GetModelColumn() == FREQUENCY_COL && showingCentreFrequency_())
++        {
++            // Wait a second on a new cell before showing its dial frequency.
++            if (item != freqTipItem_)
++            {
++                freqTipItem_ = item;
++                m_freqTipTimer->StartOnce(1000);
++            }
++        }
+         else if (col->GetModelColumn() == LAST_RX_CALLSIGN_COL)
+         {
+             tempCallsign_ = model->getRxCallsign(item);
+         }
++
++        // Off the Frequency cells: no dial frequency tip to come.
++        if (col->GetModelColumn() != FREQUENCY_COL && freqTipItem_.IsOk())
++        {
++            freqTipItem_ = wxDataViewItem();
++            m_freqTipTimer->Stop();
++        }
+     }
+     else
+     {
+         tempUserMessage_ = wxT("");
+         tempCallsign_ = wxT("");
++        freqTipItem_ = wxDataViewItem();
++        m_freqTipTimer->Stop();
++    }
++}
++
++wxString FreeDVReporterDialog::FreeDVReporterDataModel::getDialFrequencyTip(wxDataViewItem& item)
++{
++    if (!item.IsOk() || !showingCentreFrequency_())
++    {
++        return wxT("");
++    }
++    auto data = (ReporterData*)item.GetID();
++    if (data->frequency == 0)
++    {
++        return wxT("");
++    }
++
++    bool asKhz = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
++    wxString dialFreqString = ReportingConfiguration::HzToDisplayedFrequency(data->frequency, asKhz);
++    dialFreqString += asKhz ? _("kHz") : _("MHz");
++    switch (data->sideband)
++    {
++        case IReporter::Sideband::USB:
++            // TRANSLATORS: the first %s is a frequency with its units, e.g.
++            // 14.2345MHz; the second the radio's mode, e.g. USB or LSB.
++            return wxString::Format(_("%s %s dial"), dialFreqString, wxT("USB"));
++        case IReporter::Sideband::LSB:
++            return wxString::Format(_("%s %s dial"), dialFreqString, wxT("LSB"));
++        default:
++            // TRANSLATORS: %s is a frequency with its units, e.g. 14.2345MHz.
++            return wxString::Format(_("%s dial"), dialFreqString);
+     }
  }
  
- wxString FreeDVReporterDialog::FreeDVReporterDataModel::getColumnDisplayValue_(ReporterData* data, int col) const
-@@ -2749,6 +2837,7 @@ wxString FreeDVReporterDialog::FreeDVReporterDataModel::getColumnDisplayValue_(R
-         case HEADING_COL:        return data->heading;
-         case VERSION_COL:        return data->version;
-         case FREQUENCY_COL:      return data->freqString;
-+        case CENTRE_FREQUENCY_COL: return data->centreFreqString;
-         case TX_MODE_COL:        return data->txMode;
-         case STATUS_COL:         return data->status;
-         case USER_MESSAGE_COL:   return data->userMessage;
-@@ -2804,6 +2893,10 @@ bool FreeDVReporterDialog::FreeDVReporterDataModel::isFiltered_(ReporterData* da
-         int op = columnFilterOperators_[col];
-         if (op == FreeDVReporterDialog::FILTER_NONE) continue;
- 
-+        // (A filter left on the Centre Freq. column doesn't hide rows while
-+        // that column isn't there.)
-+        if (col == CENTRE_FREQUENCY_COL && !wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsCentre) continue;
-+
-         wxString filterVal = columnFilterValues_[col];
- 
-         int cmpResult = 0;
-@@ -2839,6 +2932,11 @@ bool FreeDVReporterDialog::FreeDVReporterDataModel::isFiltered_(ReporterData* da
-                         rowNum = data->frequency / 1000000.0;
+@@ -2814,14 +2930,15 @@ bool FreeDVReporterDialog::FreeDVReporterDataModel::isFiltered_(ReporterData* da
+                     rowNum = data->snrVal;
+                     break;
+                 case FREQUENCY_COL:
+-                    // Filter value is entered in the same display units as the column (kHz or MHz)
++                    // Filter value is entered as the column shows it: in its
++                    // units (kHz or MHz), and as dial or centre.
+                     if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
+                     {
+-                        rowNum = data->frequency / 1000.0;
++                        rowNum = displayedFrequencyHz_(data->frequency) / 1000.0;
+                     }
+                     else
+                     {
+-                        rowNum = data->frequency / 1000000.0;
++                        rowNum = displayedFrequencyHz_(data->frequency) / 1000000.0;
                      }
                      break;
-+                case CENTRE_FREQUENCY_COL:
-+                    // As the column shows it: the centre, in its units.
-+                    rowNum = (data->frequency + MainApp::RADE_V2_CENTRE_OFFSET_HZ) /
-+                        (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz ? 1000.0 : 1000000.0);
-+                    break;
                  default:
-                     break;
-             }
-@@ -3072,6 +3170,7 @@ int FreeDVReporterDialog::FreeDVReporterDataModel::Compare (const wxDataViewItem
-             result = leftData->version.CmpNoCase(rightData->version);
-             break;
-         case FREQUENCY_COL:
-+        case CENTRE_FREQUENCY_COL:
-             result = compareNumbers(leftData->frequency, rightData->frequency);
-             break;
-         case TX_MODE_COL:
-@@ -3324,6 +3423,9 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::GetValue (wxVariant &variant
-             case FREQUENCY_COL:
-                 variant = wxVariant(row->freqString);
-                 break;
-+            case CENTRE_FREQUENCY_COL:
-+                variant = wxVariant(row->centreFreqString);
-+                break;
-             case STATUS_COL:
-                 variant = wxVariant(row->status);
-                 break;
-@@ -3392,6 +3494,9 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::refreshAllRows()
-         
-         updated |= kvp.second->freqString != frequencyString;
-         kvp.second->freqString = frequencyString;
-+        wxString centreString = centreFrequencyString_(kvp.second->frequency, parent_->UNKNOWN_STR);
-+        updated |= kvp.second->centreFreqString != centreString;
-+        kvp.second->centreFreqString = centreString;
- 
-         // Refresh cardinal vs. degree directions. (There's no direction to
-         // or from somewhere that isn't a usable grid square.)
-@@ -3611,6 +3716,7 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::onUserConnectFn_(std::string
- 
-         temp->version = version;
-         temp->freqString = parent_->UNKNOWN_STR;
-+        temp->centreFreqString = parent_->UNKNOWN_STR;
-         temp->userMessage = parent_->UNKNOWN_STR;
-         temp->transmitting = false;
-         
-@@ -3784,7 +3890,7 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::onFrequencyChangeFn_(std::st
- 
-             auto sortingColumn = parent_->m_listSpots->GetSortingColumn();
-             bool isChanged = 
--                (isSortingColumn_(sortingColumn, FREQUENCY_COL) && iter->second->frequency != frequencyHz) ||
-+                ((isSortingColumn_(sortingColumn, FREQUENCY_COL) || isSortingColumn_(sortingColumn, CENTRE_FREQUENCY_COL)) && iter->second->frequency != frequencyHz) ||
-                 (isSortingColumn_(sortingColumn, LAST_UPDATE_DATE_COL) && iter->second->lastUpdate != lastUpdateTime);
-             bool isDataChanged = 
-                 (iter->second->frequency != frequencyHz ||
-@@ -3792,6 +3898,7 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::onFrequencyChangeFn_(std::st
-             
-             iter->second->frequency = frequencyHz;
-             iter->second->freqString = frequencyString;
-+            iter->second->centreFreqString = centreFrequencyString_(frequencyHz, parent_->UNKNOWN_STR);
-             iter->second->lastUpdate = lastUpdateTime;
- 
-             if (iter->second->isVisible)
 diff --git a/src/gui/dialogs/freedv_reporter.h b/src/gui/dialogs/freedv_reporter.h
-index 6bafb0e5e..608f57189 100644
+index 6bafb0e5e..b9547069c 100644
 --- a/src/gui/dialogs/freedv_reporter.h
 +++ b/src/gui/dialogs/freedv_reporter.h
-@@ -390,6 +390,7 @@ class FreeDVReporterDialog : public wxFrame
-                 uint64_t frequency = 0;
-                 IReporter::Sideband sideband = IReporter::Sideband::UNKNOWN;
-                 wxString freqString;
-+                wxString centreFreqString;
-                 wxString status;
-                 wxString txMode;
-                 bool transmitting;
-@@ -537,6 +538,11 @@ class FreeDVReporterDialog : public wxFrame
-         bool isSelectionPossible_ = false;
- 
-         void createColumn_(int col, bool visible);
+@@ -166,6 +166,14 @@ class FreeDVReporterDialog : public wxFrame
+         void DeselectItem();
+         void DeselectItem(wxMouseEvent& event);
+         void AdjustToolTip(wxMouseEvent& event);
 +
-+        // Shows the Centre Freq. column, and its Show menu item, only while
-+        // centre frequencies are shown.
-+        void updateCentreFrequencyColumn_();
-+        wxMenuItem* centreFreqMenuItem_ = nullptr;
-         wxDataViewColumn* getColumnForModelColId_(unsigned int col);
++        // Shows the tip window over a list cell (the full message, or a
++        // station's dial frequency).
++        void showTipWindow_(wxString const& text, wxRect rect);
++
++        // With centre frequencies shown, a station's dial frequency appears
++        // over its Frequency cell after the pointer's been there a second.
++        void showFrequencyTip_();
+         void OnFilterTrackingEnable(wxCommandEvent& event);
+         void OnCopyUserMessage(wxCommandEvent& event);
+         void SkipMouseEvent(wxMouseEvent& event);
+@@ -222,6 +230,8 @@ class FreeDVReporterDialog : public wxFrame
+         wxTimer* m_resortTimer;
+         wxTimer* m_highlightClearTimer;
+         wxTimer* m_deleteTimer;
++        wxTimer* m_freqTipTimer;
++        wxDataViewItem freqTipItem_;
  
-         wxColour msgRowBackgroundColor;
+ #if wxCHECK_VERSION(3,3,2)
+         wxTipWindow::Ref tipWindow_;
+@@ -302,6 +312,11 @@ class FreeDVReporterDialog : public wxFrame
+                  return "";
+              }
+              
++             // A station's dial frequency and the sideband it reports, as
++             // shown over its Frequency cell while centre frequencies are
++             // shown, e.g. "14.2360MHz USB dial".
++             wxString getDialFrequencyTip(wxDataViewItem& item);
++
+              wxString getUserMessage(wxDataViewItem& item)
+              {
+                  if (item.IsOk())
 diff --git a/src/main.cpp b/src/main.cpp
-index 698a35ccc..dbdf33a99 100644
+index 6e1e87ddc..36c422935 100644
 --- a/src/main.cpp
 +++ b/src/main.cpp
-@@ -771,6 +771,26 @@ void MainApp::UnitTest_()
+@@ -772,6 +772,26 @@ void MainApp::UnitTest_()
      });
  }
  
@@ -787,7 +926,7 @@ index 698a35ccc..dbdf33a99 100644
  void MainApp::OnInitCmdLine(wxCmdLineParser& parser)
  {
      wxApp::OnInitCmdLine(parser);
-@@ -1274,14 +1294,14 @@ void MainFrame::loadConfiguration_()
+@@ -1275,14 +1295,14 @@ void MainFrame::loadConfiguration_()
      // Adjust frequency entry labels
      wxListItem colInfo;
      m_lastReportedCallsignListView->GetColumn(1, colInfo);
@@ -804,7 +943,7 @@ index 698a35ccc..dbdf33a99 100644
          colInfo.SetText(_("MHz"));
      }
      m_lastReportedCallsignListView->SetColumn(1, colInfo);
-@@ -1322,25 +1342,9 @@ void MainFrame::loadConfiguration_()
+@@ -1323,25 +1343,9 @@ void MainFrame::loadConfiguration_()
      // wxString::Format() doesn't respect locale but C++ iomanip should. Use the latter instead.
      if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency > 0)
      {
@@ -833,7 +972,7 @@ index 698a35ccc..dbdf33a99 100644
      }
  
      m_textBits->SetLabel(BITS_UNK_LABEL);
-@@ -4801,7 +4805,8 @@ void MainFrame::onQsyRequestUIThread_(QsyRequestArgs* args)
+@@ -4855,7 +4859,8 @@ void MainFrame::onQsyRequestUIThread_(QsyRequestArgs* args)
          }
      }
          
@@ -843,7 +982,7 @@ index 698a35ccc..dbdf33a99 100644
      
      wxString fullMessage = sidebandString.IsEmpty() ?
          wxString::Format(fmtMsg, callsign, freqString) :
-@@ -4834,7 +4839,7 @@ void MainFrame::onQsyRequestUIThread_(QsyRequestArgs* args)
+@@ -4888,7 +4893,7 @@ void MainFrame::onQsyRequestUIThread_(QsyRequestArgs* args)
          // (OnChangeReportFrequency())... Compared as OnChangeReportFrequency()
          // does, not with what's in the box: "14.25" typed in is already
          // 14.2500.
@@ -853,7 +992,7 @@ index 698a35ccc..dbdf33a99 100644
          m_cboReportFrequency->SetValue(freqString);
  
 diff --git a/src/main.h b/src/main.h
-index 24f120db9..b8d3b8728 100644
+index d15974ad6..c5d2bb1b5 100644
 --- a/src/main.h
 +++ b/src/main.h
 @@ -268,6 +268,21 @@ class MainApp : public wxApp
@@ -878,7 +1017,15 @@ index 24f120db9..b8d3b8728 100644
          bool                loadConfig();
          bool                saveConfig();
  
-@@ -774,9 +789,11 @@ class MainFrame : public TopFrame
+@@ -552,6 +567,7 @@ class MainFrame : public TopFrame
+         void OnReportFrequencyContextMenu(wxContextMenuEvent& event) override;
+         void OnReportFrequencyItemMenu(int item) override;
+         void OnReportFrequencyItemDelete(int item) override;
++        wxString ReportFrequencyItemToolTip(int item) override;
+ 
+         void OnSystemColorChanged(wxSysColourChangedEvent& event) override;
+         
+@@ -776,9 +792,11 @@ class MainFrame : public TopFrame
          void executeOnUiThreadAndWait_(std::function<void()> fn);
          
          void updateReportingFreqList_();
@@ -893,7 +1040,7 @@ index 24f120db9..b8d3b8728 100644
          
          void initializeFreeDVReporter_();
 diff --git a/src/ongui.cpp b/src/ongui.cpp
-index 772ec85d9..caead6118 100644
+index 744f3f89b..25bcba603 100644
 --- a/src/ongui.cpp
 +++ b/src/ongui.cpp
 @@ -16,6 +16,7 @@
@@ -958,7 +1105,7 @@ index 772ec85d9..caead6118 100644
  
          // Nothing's known about the sideband without the radio.
          reportSideband_(IReporter::Sideband::UNKNOWN);
-@@ -1974,6 +1971,14 @@ void MainFrame::OnTogBtnAnalogClick (wxCommandEvent& event)
+@@ -1983,6 +1980,14 @@ void MainFrame::OnTogBtnAnalogClick (wxCommandEvent& event)
          rigController->setMode(currentMode);
      }
  
@@ -973,7 +1120,7 @@ index 772ec85d9..caead6118 100644
      g_State.store(0, std::memory_order_release);
      g_prev_State.store(0, std::memory_order_release);;
      freedvInterface.getCurrentRxModemStats()->snr_est = 0;
-@@ -2148,7 +2153,7 @@ void MainFrame::OnChangeReportFrequency( wxCommandEvent& )
+@@ -2157,7 +2162,7 @@ void MainFrame::OnChangeReportFrequency( wxCommandEvent& )
      wxString freqStr = m_cboReportFrequency->GetValue();
      auto oldFreq = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency.get();
  
@@ -982,7 +1129,7 @@ index 772ec85d9..caead6118 100644
  
      // Whether what's in the box can be used: empty (no frequency) or a
      // frequency.
-@@ -2160,6 +2165,10 @@ void MainFrame::OnChangeReportFrequency( wxCommandEvent& )
+@@ -2169,6 +2174,10 @@ void MainFrame::OnChangeReportFrequency( wxCommandEvent& )
              freqStr, wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz);
          hz = (hz + 50) / 100 * 100;
  
@@ -993,7 +1140,7 @@ index 772ec85d9..caead6118 100644
          if (hz > 0)
          {
              wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency = hz;
-@@ -2211,6 +2220,8 @@ void MainFrame::OnChangeReportFrequency( wxCommandEvent& )
+@@ -2220,6 +2229,8 @@ void MainFrame::OnChangeReportFrequency( wxCommandEvent& )
          }
      }
  
@@ -1002,7 +1149,7 @@ index 772ec85d9..caead6118 100644
      if (m_reporterDialog != nullptr)
      {
          m_reporterDialog->refreshQSYButtonState();
-@@ -2273,12 +2284,6 @@ void MainFrame::OnCenterRx(wxCommandEvent&)
+@@ -2282,12 +2293,6 @@ void MainFrame::OnCenterRx(wxCommandEvent&)
  
  // The frequency typed or shown in the box as the predefined list shows it
  // (rounded to 100 Hz, as it's used), or empty if it isn't a frequency.
@@ -1015,7 +1162,7 @@ index 772ec85d9..caead6118 100644
  wxString MainFrame::reportFrequencyListString_(wxString const& text)
  {
      return ReportingConfiguration::ListedFrequency(
-@@ -2289,16 +2294,18 @@ wxString MainFrame::reportFrequencyListString_(wxString const& text)
+@@ -2298,16 +2303,18 @@ wxString MainFrame::reportFrequencyListString_(wxString const& text)
  // predefined list in its place in ascending order, and saves the list.
  void MainFrame::addReportFrequencyToList_(wxString const& freq)
  {
@@ -1037,7 +1184,7 @@ index 772ec85d9..caead6118 100644
      wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyList = list;
      wxGetApp().appConfiguration.save(pConfig);
  
-@@ -2316,7 +2323,7 @@ void MainFrame::OnReportFrequencyContextMenu(wxContextMenuEvent&)
+@@ -2325,7 +2332,7 @@ void MainFrame::OnReportFrequencyContextMenu(wxContextMenuEvent&)
  
      wxString freq = reportFrequencyListString_(m_cboReportFrequency->GetValue());
      auto const& list = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyList.get();
@@ -1046,7 +1193,7 @@ index 772ec85d9..caead6118 100644
      wxString units = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz ? _("kHz") : _("MHz");
  
      wxMenu menu;
-@@ -2391,7 +2398,7 @@ void MainFrame::OnReportFrequencyItemDelete(int item)
+@@ -2400,7 +2407,7 @@ void MainFrame::OnReportFrequencyItemDelete(int item)
          return;
      }
  
@@ -1055,46 +1202,32 @@ index 772ec85d9..caead6118 100644
      auto list = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyList.get();
      auto it = std::find(list.begin(), list.end(), freq);
      if (it != list.end())
-@@ -2406,42 +2413,90 @@ void MainFrame::OnReportFrequencyItemDelete(int item)
+@@ -2415,42 +2422,112 @@ void MainFrame::OnReportFrequencyItemDelete(int item)
  
  void MainFrame::updateReportingFreqList_()
  {
 -    uint64_t prevFreqInt = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency;
--
--    double freq =  ((double)prevFreqInt)/1000.0;
--    if (!wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
--    {
--        freq /= 1000.0;
--    }
--
--    wxString prevSelected;    
--    if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
--    {
--        prevSelected = wxNumberFormatter::ToString(freq, 1);
--    }
--    else
--    {
--        prevSelected = wxNumberFormatter::ToString(freq, 4);
--    }
 +    wxString prevSelected = wxGetApp().dialToDisplayedFrequency(
 +        wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency);
-     m_reportFrequencyList->Clear();
++    m_reportFrequencyList->Clear();
  
+-    double freq =  ((double)prevFreqInt)/1000.0;
+-    if (!wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
 +    // Stored as dial frequencies; shown as the box shows them.
 +    bool asKhz = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
 +    auto offset = wxGetApp().frequencyDisplayOffsetHz();
-     for (auto& item : wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyList.get())
++    for (auto& item : wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyList.get())
      {
--        m_reportFrequencyList->Append(item);
+-        freq /= 1000.0;
 +        wxString shown = offset != 0 ? ReportingConfiguration::OffsetDisplayedFrequency(item, asKhz, offset) : item;
 +        m_reportFrequencyList->Append(shown.IsEmpty() ? item : shown);
      }
  
-     m_reportFrequencyList->SetStringValue(prevSelected);
-     m_cboReportFrequency->SetValue(prevSelected);
-     
--    // Update associated label if the units have changed
+-    wxString prevSelected;    
 -    if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
++    m_reportFrequencyList->SetStringValue(prevSelected);
++    m_cboReportFrequency->SetValue(prevSelected);
++    
 +    // Update associated label if the units or dial/centre have changed
 +    updateFreqBoxLabel_();
 +}
@@ -1105,7 +1238,7 @@ index 772ec85d9..caead6118 100644
 +    auto offset = wxGetApp().frequencyDisplayOffsetHz();
 +    if (offset == 0)
      {
--        m_freqBox->SetLabel(_("Radio Freq. (kHz)"));
+-        prevSelected = wxNumberFormatter::ToString(freq, 1);
 +        return shown;
 +    }
 +    return ReportingConfiguration::OffsetDisplayedFrequency(
@@ -1121,11 +1254,43 @@ index 772ec85d9..caead6118 100644
      }
      else
      {
--        m_freqBox->SetLabel(_("Radio Freq. (MHz)"));
+-        prevSelected = wxNumberFormatter::ToString(freq, 4);
 +        m_freqBox->SetLabel(asKhz ? _("Radio Freq. (kHz)") : _("Radio Freq. (MHz)"));
-+    }
-+
+     }
+-    m_reportFrequencyList->Clear();
+ 
+-    for (auto& item : wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyList.get())
 +    updateFreqBoxTooltip_();
++}
++
++// With centre frequencies shown, each frequency in the open list gives its
++// dial frequency in the list's tooltip, as the box does (USB: the dial the
++// centre's worked out from).
++wxString MainFrame::ReportFrequencyItemToolTip(int item)
++{
++    auto const& list = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyList.get();
++    if (!wxGetApp().showingCentreFrequency() || item < 0 || item >= (int)list.size())
+     {
+-        m_reportFrequencyList->Append(item);
++        return wxEmptyString;
+     }
+ 
+-    m_reportFrequencyList->SetStringValue(prevSelected);
+-    m_cboReportFrequency->SetValue(prevSelected);
+-    
+-    // Update associated label if the units have changed
+-    if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
++    bool asKhz = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
++    uint64_t dialHz = ReportingConfiguration::DisplayedFrequencyToHz(list[item], asKhz);
++    if (dialHz == 0)
+     {
+-        m_freqBox->SetLabel(_("Radio Freq. (kHz)"));
++        return wxEmptyString;
+     }
+-    else
++    wxString dialFreqString = ReportingConfiguration::HzToDisplayedFrequency(dialHz, asKhz);
++    dialFreqString += asKhz ? _("kHz") : _("MHz");
++    return wxString::Format(_("%s %s dial"), dialFreqString, wxT("USB"));
 +}
 +
 +// With centre frequencies shown, the radio's dial frequency goes in the box's
@@ -1136,7 +1301,8 @@ index 772ec85d9..caead6118 100644
 +{
 +    auto freq = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency.get();
 +    if (freq == 0 || !wxGetApp().showingCentreFrequency())
-+    {
+     {
+-        m_freqBox->SetLabel(_("Radio Freq. (MHz)"));
 +        m_cboReportFrequency->UnsetToolTip();
 +        return;
      }
@@ -1169,10 +1335,10 @@ index 772ec85d9..caead6118 100644
  
  void MainFrame::OnResetMicSpkrLevel(wxMouseEvent&)
 diff --git a/src/test_agent.cpp b/src/test_agent.cpp
-index 7c4f91d96..ec19dd5c0 100644
+index 2d87d4632..9e5123bb3 100644
 --- a/src/test_agent.cpp
 +++ b/src/test_agent.cpp
-@@ -2001,6 +2001,7 @@ void TestAgent::commandGetState_(yyjson_val* id)
+@@ -2075,6 +2075,7 @@ void TestAgent::commandGetState_(yyjson_val* id)
      AddString_(doc, reporting, "reportingCallsign", reportingConfig.reportingCallsign.get());
      AddString_(doc, reporting, "reportingGridSquare", reportingConfig.reportingGridSquare.get());
      yyjson_mut_obj_add_uint(doc, reporting, "reportingFrequency", reportingConfig.reportingFrequency.get());
@@ -1180,126 +1346,131 @@ index 7c4f91d96..ec19dd5c0 100644
      yyjson_mut_obj_add_bool(doc, reporting, "freedvReporterEnabled", reportingConfig.freedvReporterEnabled.get());
      yyjson_mut_obj_add_bool(doc, reporting, "pskReporterEnabled", reportingConfig.pskReporterEnabled.get());
      yyjson_mut_obj_add_bool(doc, reporting, "freedvReporterForcedOff", reportingConfig.freedvReporterForcedOff.get());
+diff --git a/src/topFrame.cpp b/src/topFrame.cpp
+index 9453869ea..90c4a2a2d 100644
+--- a/src/topFrame.cpp
++++ b/src/topFrame.cpp
+@@ -814,6 +814,7 @@ TopFrame::TopFrame(wxWindow* parent, wxWindowID id, const wxString& title, const
+     m_reportFrequencyList = new MsgListPopup([this](int item) { OnReportFrequencyItemMenu(item); }, freqListOptions);
+     m_cboReportFrequency->SetPopupControl(m_reportFrequencyList);
+     m_reportFrequencyList->SetDeleteKeyCallback([this](int item) { OnReportFrequencyItemDelete(item); });
++    m_reportFrequencyList->SetItemToolTipCallback([this](int item) { return ReportFrequencyItemToolTip(item); });
+     m_cboReportFrequency->SetPopupMaxHeight(300);
+     m_cboReportFrequency->SetMinSize(wxSize(150,-1));
+     txtReportFreqSizer->Add(m_cboReportFrequency, 1, static_cast<int>(wxALL), 5);
+diff --git a/src/topFrame.h b/src/topFrame.h
+index 119cf3727..f1adfb042 100644
+--- a/src/topFrame.h
++++ b/src/topFrame.h
+@@ -229,6 +229,7 @@ class TopFrame : public wxFrame
+         virtual void OnReportFrequencyContextMenu(wxContextMenuEvent& event) { event.Skip(); }
+         virtual void OnReportFrequencyItemMenu(int) { }
+         virtual void OnReportFrequencyItemDelete(int) { }
++        virtual wxString ReportFrequencyItemToolTip(int) { return wxEmptyString; }
+ 
+         virtual void OnSystemColorChanged(wxSysColourChangedEvent& event) { event.Skip(); }
+                 
 diff --git a/test/gui/test_reporter.py b/test/gui/test_reporter.py
-index bcd6cc1c3..87ea65fa1 100644
+index bcf122e1d..e61ce5468 100644
 --- a/test/gui/test_reporter.py
 +++ b/test/gui/test_reporter.py
-@@ -37,7 +37,7 @@ LIST = "reporter.listSpots"
- 
- # The list's columns, by ID.
- (CALLSIGN, LOCATOR, DISTANCE, HEADING, VERSION, FREQUENCY, TX_MODE, STATUS, MESSAGE, LAST_TX, RX_CALLSIGN, SNR,
-- LAST_UPDATE) = range(13)
-+ LAST_UPDATE, CENTRE_FREQUENCY) = range(14)
- 
- # Who FreeDV reports as. (Not the callsign used by FreeDV's other tests, as
- # the server keeps that one to itself.)
-@@ -203,7 +203,7 @@ def wait_for_color(app, callsign, expected, timeout=15):
- 
- def column_titles(app, shown_only=True):
-     return [column["title"] for column in app.columns(LIST)
--            if column["id"] <= LAST_UPDATE and (column["shown"] or not shown_only)]
-+            if column["id"] <= CENTRE_FREQUENCY and (column["shown"] or not shown_only)]
- 
- 
- def sort_order(app):
-@@ -1546,6 +1546,8 @@ def test_sort_every_column():
-             for column in app.columns(LIST):
-                 if column["title"].strip() == "":
-                     continue  # what fills the space to the right of the last column
-+                if not column["shown"]:
-+                    continue  # e.g. the centre frequency, while dial frequencies are shown
-                 column_id = column["id"]
-                 app.click_column(LIST, column_id)
-                 check_equal(sort_order(app), (column_id, True), "Sort order after clicking %r" % column["title"])
-@@ -2812,6 +2814,70 @@ def test_frequency_in_khz():
+@@ -2880,6 +2880,78 @@ def test_frequency_in_khz():
  
              quit_and_check_log(app)
  
 +def test_centre_frequency_column():
-+    """With centre frequencies shown (Settings, Display), the Center
-+    Frequency column can be shown beside Frequency, giving each station's
-+    dial frequency + 1.5kHz; with dial frequencies it isn't on offer."""
-+    def centre_column(app):
-+        return [column for column in app.columns(LIST) if column["id"] == CENTRE_FREQUENCY][0]
++    """With centre frequencies chosen (Settings, Rig Control, "Show
++    frequencies as: Center"), the Frequency column shows each station's
++    centre, dial + 1.5kHz, with no sideband, titled "Ctr MHz"; filters take
++    centre frequencies and sorting is unchanged. With Dial it's as before."""
++    def frequency_title(app):
++        return [column for column in app.columns(LIST) if column["id"] == FREQUENCY][0]["title"].strip()
 +
-+    def in_show_menu(app):
-+        try:
-+            app.menu_checked("Show/Center Frequency", window="reporter")
-+            return True
-+        except freedvtest.CommandError:
-+            return False
++    def set_filter(app, column, operator, value):
++        app.column_context_menu(LIST, column, choose=operator)
++        app.wait_for_window("@Set Column Filter")
++        app.set_value("@Set Column Filter/wxTextCtrl", value)
++        app.click("@Set Column Filter/OK")
++        app.wait_for_window_closed("@Set Column Filter")
++        app.activate("reporter")
 +
 +    with ReporterServer() as server:
-+        server.station("K1ABC", "FN42").set_frequency(14236000)
++        k1abc = server.station("K1ABC", "FN42")
++        k1abc.set_frequency(14236000, sideband="USB")
 +        server.station("W6XYZ", "DM13").set_frequency(7174000)
 +
 +        with freedvtest.start(settings=reporter_settings(server.hostname,
 +                                                         **{"/Reporting/FrequencyAsCentre": True})) as app:
 +            open_reporter(app)
 +            wait_for_callsigns(app, ["W6XYZ", "K1ABC"])
-+            check(in_show_menu(app), "Show/Center Frequency isn't in the menu with centre frequencies shown")
-+            if not centre_column(app)["shown"]:
-+                app.menu("Show/Center Frequency", window="reporter")
-+            check_equal(app.menu_checked("Show/Center Frequency", window="reporter"), True,
-+                        "Show/Center Frequency checked")
-+            check_equal(centre_column(app)["shown"], True, "Center Frequency column shown")
-+            check_equal(centre_column(app)["title"].strip(), "Ctr MHz", "Center Frequency column title")
-+            # Right after Frequency.
-+            ids = [column["id"] for column in app.columns(LIST)]
-+            check_equal(ids.index(CENTRE_FREQUENCY), ids.index(FREQUENCY) + 1, "Center Frequency column's place")
-+            wait_for_cell(app, "K1ABC", CENTRE_FREQUENCY, "14.2375")
-+            wait_for_cell(app, "W6XYZ", CENTRE_FREQUENCY, "7.1755")
-+            # The Frequency column itself still gives the dial.
-+            wait_for_cell(app, "K1ABC", FREQUENCY, "14.2360")
++            check_equal(frequency_title(app), "Ctr MHz", "Frequency column title")
++            wait_for_cell(app, "K1ABC", FREQUENCY, "14.2375")
++            wait_for_cell(app, "W6XYZ", FREQUENCY, "7.1755")
 +
-+            # Sorted by it as by the dial frequency. (From another order first,
-+            # so that each click changes what's listed; and not so quickly
-+            # after one another that two clicks make a double-click.)
++            # Resting on a Frequency cell brings up the station's dial
++            # frequency after a second. (The tip window isn't one the harness
++            # can find, as with the message tips, so this checks only that it
++            # comes and goes without selecting anything or logging an error.)
++            for callsign in ["K1ABC", "W6XYZ", "K1ABC"]:
++                app.activate("reporter")
++                app.hover_row(LIST, (CALLSIGN, callsign), FREQUENCY)
++                time.sleep(1.5)
++            check_equal([row[CALLSIGN] for row in app.rows(LIST) if row["selected"]], [],
++                        "Selected stations after hovering frequencies")
++
++            # Filters are given as centre frequencies: 14.2370 is above
++            # K1ABC's dial but below its centre.
++            set_filter(app, FREQUENCY, ">= (Greater or equal to)", "14.2370")
++            wait_for_callsigns(app, ["K1ABC"])
++            app.column_context_menu(LIST, FREQUENCY, choose="Clear Column Filter")
++            wait_for_callsigns(app, ["W6XYZ", "K1ABC"])
++
++            # Sorted as by the dial frequency. (From another order first, so
++            # that each click changes what's listed; and not so quickly after
++            # one another that two clicks make a double-click.)
 +            app.click_column(LIST, CALLSIGN)
 +            wait_for_callsigns(app, ["K1ABC", "W6XYZ"])
 +            time.sleep(1)
-+            app.click_column(LIST, CENTRE_FREQUENCY)
-+            check_equal(sort_order(app), (CENTRE_FREQUENCY, True), "Sort order after clicking Ctr MHz")
++            app.click_column(LIST, FREQUENCY)
++            check_equal(sort_order(app), (FREQUENCY, True), "Sort order after clicking Ctr MHz")
 +            wait_for_callsigns(app, ["W6XYZ", "K1ABC"])
-+            time.sleep(1)
-+            app.click_column(LIST, CENTRE_FREQUENCY)
-+            check_equal(sort_order(app), (CENTRE_FREQUENCY, False), "Sort order after clicking Ctr MHz again")
-+            wait_for_callsigns(app, ["K1ABC", "W6XYZ"])
++
++            # Frequency changes come out as centres too.
++            k1abc.set_frequency(18118000, sideband="USB")
++            wait_for_cell(app, "K1ABC", FREQUENCY, "18.1195")
 +            quit_and_check_log(app)
 +
-+        # With dial frequencies, the column and its menu item go, even though
-+        # it was left shown.
++        # With Dial, the column is as it always was.
 +        with freedvtest.start(settings=reporter_settings(server.hostname,
 +                                                         **{"/Reporting/FrequencyAsCentre": False})) as app:
 +            open_reporter(app)
 +            app.wait_until(lambda: sorted(callsigns(app)) == ["K1ABC", "W6XYZ"], 15,
 +                           "K1ABC and W6XYZ to be listed")
-+            check(not in_show_menu(app), "Show/Center Frequency is in the menu with dial frequencies shown")
-+            check_equal(centre_column(app)["shown"], False, "Center Frequency column shown")
-+            wait_for_cell(app, "K1ABC", FREQUENCY, "14.2360")
++            check_equal(frequency_title(app), "MHz", "Frequency column title")
++            wait_for_cell(app, "K1ABC", FREQUENCY, lambda text: text.startswith("18.1180"))
 +            quit_and_check_log(app)
 +
  def require_sidebands(viewer, callsign):
      """Skips the scenario if the server doesn't pass on the sideband of a
      station that's just reported one (servers from before it was)."""
-@@ -3154,6 +3220,7 @@ SCENARIOS = {
-     "qsy_with_radio": test_qsy_with_radio,
+@@ -3223,6 +3295,7 @@ SCENARIOS = {
      "new_callsign": test_new_callsign,
+     "refused_callsign": test_refused_callsign,
      "sort_every_column": test_sort_every_column,
 +    "centre_frequency_column": test_centre_frequency_column,
      "tied_and_missing_times": test_tied_and_missing_times,
      "numeric_filters": test_numeric_filters,
      "dark_appearance": test_dark_appearance,
 diff --git a/test/gui/test_settings.py b/test/gui/test_settings.py
-index 4bb9f01a2..d0f6532e0 100644
+index 2ae7693ad..de90abcdf 100644
 --- a/test/gui/test_settings.py
 +++ b/test/gui/test_settings.py
-@@ -2025,6 +2025,84 @@ def test_opened_while_running():
+@@ -2117,6 +2117,84 @@ def test_opened_while_running():
              stop_modem(app)
  
  
 +def test_centre_frequency_display():
-+    """The Display tab's Dial/Center choice: with Center, frequencies are
++    """The Rig Control tab's Dial/Center choice: with Center, frequencies are
 +    shown and entered 1.5kHz above the dial, but what's saved (and sent to
 +    the radio and reporters) is still the dial frequency."""
 +    def ungrouped(text):
@@ -1329,7 +1500,7 @@ index 4bb9f01a2..d0f6532e0 100644
 +        check_equal(box(app), "14.2360", "Frequency box")
 +        check_equal(tooltip(app), None, "Frequency box tooltip")
 +        check_equal(offered(app), ["7.1770", "14.2360"], "Frequencies offered")
-+        open_settings(app, "Display")
++        open_settings(app, "Rig Control")
 +        check_values(app, {"rbFrequencyDial": True, "rbFrequencyCentre": False})
 +
 +        # Center.
@@ -1360,7 +1531,7 @@ index 4bb9f01a2..d0f6532e0 100644
 +
 +        # Back to Dial: everything as it was, with the additions at their dial
 +        # frequencies.
-+        open_settings(app, "Display")
++        open_settings(app, "Rig Control")
 +        app.click(name("rbFrequencyDial"))
 +        press_ok(app)
 +        check_saved(app, {"/Reporting/FrequencyAsCentre": 0})
@@ -1379,7 +1550,7 @@ index 4bb9f01a2..d0f6532e0 100644
  SCENARIOS = {
      "buttons": test_buttons,
      "audio": test_audio,
-@@ -2037,6 +2115,7 @@ SCENARIOS = {
+@@ -2129,6 +2207,7 @@ SCENARIOS = {
      "reporting": test_reporting,
      "voice_keyer": test_voice_keyer,
      "display": test_display,
