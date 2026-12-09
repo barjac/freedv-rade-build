@@ -21,10 +21,10 @@ index a4a21ce54..b6ae868c7 100644
               COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/test/gui/test_settings.py ${scenario})
      set_tests_properties(gui_settings_${scenario} PROPERTIES LABELS gui SKIP_RETURN_CODE 77)
 diff --git a/USER_MANUAL.md b/USER_MANUAL.md
-index 522a5a38e..8bdb0af56 100644
+index 522a5a38e..221610860 100644
 --- a/USER_MANUAL.md
 +++ b/USER_MANUAL.md
-@@ -306,6 +306,29 @@ FreeDV has standardized on upper sideband for RADE, regardless of the location i
+@@ -306,6 +306,30 @@ FreeDV has standardized on upper sideband for RADE, regardless of the location i
  
  Note that if in Analog mode, FreeDV will use the appropriate sideband for the band.  To ensure that the same portion of spectrum is used by both digital and analog modes FreeDV will adjust the radio frequency by +3kHz on the legacy LSB bands. i.e. 40, 80 and 160 meters. (For example, 7177 kHz becomes 7180 kHz when the Analog button is pushed.)
  
@@ -43,8 +43,9 @@ index 522a5a38e..8bdb0af56 100644
 +* The frequency column in the Tools->FreeDV Reporter window is titled "Ctr MHz" (or "Ctr kHz") and shows each station's
 +  center frequency. Column filters on it take center frequencies.
 +
-+With either setting, hovering over a station's frequency in the FreeDV Reporter window shows its dial frequency and the
-+sideband it reports, e.g. "14.2360MHz USB dial", even when the FreeDV Reporter window isn't the active one.
++Hovering over a station's frequency in the FreeDV Reporter window shows the sideband it reports (e.g. "USB"), and with
++"Center" selected its dial frequency too (e.g. "14.2360MHz USB dial"), even when the FreeDV Reporter window isn't the
++active one.
 +
 +Only the display changes. The frequency sent to the radio, reported to FreeDV Reporter and PSK Reporter, written to
 +the log and saved in the configuration is still the dial frequency, so stations using either setting see each other on
@@ -54,19 +55,19 @@ index 522a5a38e..8bdb0af56 100644
  ## Transceiver Filters
  
  For most FreeDV use, your radio's receive and transmit filters should be set to the widest possible (typically around 3 kHz). 
-@@ -440,8 +463,9 @@ frequency is changed in the application, the radio will also change its frequenc
+@@ -440,8 +464,9 @@ frequency is changed in the application, the radio will also change its frequenc
  the Tools->FreeDV Reporter window will also cause this frequency to change to match the other user.
  
  With Hamlib or OmniRig enabled (and "Manual Frequency Reporting" turned off), FreeDV also reports which sideband 
 -(USB or LSB) the radio is on. Other stations' sidebands, where their versions of FreeDV report them, are shown after
 -their frequencies in the Tools->FreeDV Reporter window (e.g. "14.2360 USB") and on the FreeDV Reporter website.
 +(USB or LSB) the radio is on. Other stations' sidebands, where their versions of FreeDV report them, are shown when
-+hovering over their frequencies in the Tools->FreeDV Reporter window (e.g. "14.2360MHz USB dial") and on the FreeDV
++hovering over their frequencies in the Tools->FreeDV Reporter window (e.g. "USB") and on the FreeDV
 +Reporter website.
  Double-clicking a station that reports its sideband, or accepting its QSY request, also puts the radio on that 
  sideband (in the radio's data mode, e.g. LSB-D, unless "Use USB instead of DIGU" is checked in Settings) for as long as
  FreeDV stays on that frequency, even if that isn't the sideband usually used on that band (e.g. LSB on 20 meters). A QSY
-@@ -926,7 +950,9 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
+@@ -926,7 +951,9 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
      * RADE: fill in the missing high frequencies when transmitting with an 8 kHz mic (e.g. a Bluetooth headset). (PR #1614)
      * Settings: apply half duplex and the VOX tone immediately while running, allow changing the PTT key and TX/RX delay, and note which settings take effect the next time FreeDV starts. (PR #1631)
      * Settings: apply every setting while running, restarting the audio or reconnecting to the radio and reporting services as needed, once back on receive. (PR #1632, #1649)
@@ -76,7 +77,7 @@ index 522a5a38e..8bdb0af56 100644
      * Spectrum and Waterfall: show ">>>" or "<<<" beside the tuning line when a received RADE signal is too far off the frequency FreeDV is tuned to. (PR #1664)
      * Reporting: take callsigns of up to 32 characters, including prefixes and suffixes, which RADEV2 carries. (Longer callsigns take longer to appear to other stations.) (PR #1664)
  2. Bugfixes:
-@@ -983,6 +1009,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
+@@ -983,6 +1010,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
      * Keep windows where they were left on displays above or to the left of the main one, or further right than 2048 pixels, while still bringing back any that are no longer on a display. (PR #1650)
      * Settings: refuse a grid square that isn't one. (PR #1656)
      * Easy Setup and Audio Options: refuse a grid square or sample rate that isn't one, keeping the value the box was given; a device listing no sample rates uses its own default, and the audio Test buttons use the rate of the device being tested. (PR #1657)
@@ -84,7 +85,7 @@ index 522a5a38e..8bdb0af56 100644
      * Settings: don't list a frequency too small to show. (PR #1660)
      * Rig control: bounds-check the Hamlib model list, and make a second serial connect a no-op. (PR #1661)
      * Fix PTT input, Reporter queue and Time-Out Timer callbacks that outlive their objects. (PR #1668)
-@@ -992,6 +1019,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
+@@ -992,6 +1020,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
      * User manual: Explain why the sound server can move FreeDV's audio on Linux, and the audio problems caused by several USB audio devices sharing a hub. (PR #1652)
  3. Build system:
      * Build the macOS DMG as ULFO. (PR #1639)
@@ -2667,7 +2668,7 @@ index 7080ebdbb..39e658e23 100644
          /* Time-Out Timer options */
          wxCheckBox    *m_ckboxTOTTimerEnabled;
 diff --git a/src/gui/dialogs/freedv_reporter.cpp b/src/gui/dialogs/freedv_reporter.cpp
-index d3c9d1c2e..78b188844 100644
+index d3c9d1c2e..15f7fd9cc 100644
 --- a/src/gui/dialogs/freedv_reporter.cpp
 +++ b/src/gui/dialogs/freedv_reporter.cpp
 @@ -87,11 +87,46 @@ static bool isSortingColumn_(const wxDataViewColumn* sortingColumn, unsigned int
@@ -2853,7 +2854,7 @@ index d3c9d1c2e..78b188844 100644
 +    wxDataViewColumn* col = nullptr;
      m_listSpots->HitTest(wxPoint(mouseX, mouseY), item, col);
 +
-+    // The dial frequency tip is an ordinary tooltip, so it's set even while
++    // The Frequency cell's tip is an ordinary tooltip, so it's set even while
 +    // this window isn't active: hovering over the list from the main window
 +    // still shows it.
 +    if (item.IsOk() && col != nullptr && col->GetModelColumn() == FREQUENCY_COL)
@@ -2906,7 +2907,7 @@ index d3c9d1c2e..78b188844 100644
              }
          }
          else if (col->GetModelColumn() == CALLSIGN_COL)
-@@ -1811,6 +1888,35 @@ void FreeDVReporterDialog::AdjustToolTip(wxMouseEvent&)
+@@ -1811,6 +1888,50 @@ void FreeDVReporterDialog::AdjustToolTip(wxMouseEvent&)
      }
  }
  
@@ -2920,6 +2921,21 @@ index d3c9d1c2e..78b188844 100644
 +    if (data->frequency == 0)
 +    {
 +        return wxT("");
++    }
++
++    // With dial frequencies, the cell already shows the dial: just the
++    // sideband, where the station reports one.
++    if (!showingCentreFrequency_())
++    {
++        switch (data->sideband)
++        {
++            case IReporter::Sideband::USB:
++                return wxT("USB");
++            case IReporter::Sideband::LSB:
++                return wxT("LSB");
++            default:
++                return wxT("");
++        }
 +    }
 +
 +    bool asKhz = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
@@ -2942,7 +2958,7 @@ index d3c9d1c2e..78b188844 100644
  void FreeDVReporterDialog::OnRightClickSpotsList(wxContextMenuEvent&)
  {
      wxDataViewEvent contextEvent;
-@@ -2814,14 +2920,15 @@ bool FreeDVReporterDialog::FreeDVReporterDataModel::isFiltered_(ReporterData* da
+@@ -2814,14 +2935,15 @@ bool FreeDVReporterDialog::FreeDVReporterDataModel::isFiltered_(ReporterData* da
                      rowNum = data->snrVal;
                      break;
                  case FREQUENCY_COL:
@@ -2961,7 +2977,7 @@ index d3c9d1c2e..78b188844 100644
                      }
                      break;
                  default:
-@@ -3373,7 +3480,7 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::refreshAllRows()
+@@ -3373,7 +3495,7 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::refreshAllRows()
      	}
  
          bool updated = false;
@@ -2970,7 +2986,7 @@ index d3c9d1c2e..78b188844 100644
          
          updated |= kvp.second->freqString != frequencyString;
          kvp.second->freqString = frequencyString;
-@@ -3764,7 +3871,7 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::onFrequencyChangeFn_(std::st
+@@ -3764,7 +3886,7 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::onFrequencyChangeFn_(std::st
                  return;
              }
  
@@ -2979,7 +2995,7 @@ index d3c9d1c2e..78b188844 100644
              auto lastUpdateTime = makeValidTime_(lastUpdate, iter->second->lastUpdateDate);
  
              auto sortingColumn = parent_->m_listSpots->GetSortingColumn();
-@@ -3806,18 +3913,9 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::onSidebandChangeFn_(std::str
+@@ -3806,18 +3928,9 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::onSidebandChangeFn_(std::str
              return;
          }
  
@@ -3001,7 +3017,7 @@ index d3c9d1c2e..78b188844 100644
  
      fnQueue_.push_back(std::move(handler));
 diff --git a/src/gui/dialogs/freedv_reporter.h b/src/gui/dialogs/freedv_reporter.h
-index 6bafb0e5e..cd6138518 100644
+index 6bafb0e5e..4103b9a4c 100644
 --- a/src/gui/dialogs/freedv_reporter.h
 +++ b/src/gui/dialogs/freedv_reporter.h
 @@ -166,6 +166,17 @@ class FreeDVReporterDialog : public wxFrame
@@ -3013,8 +3029,8 @@ index 6bafb0e5e..cd6138518 100644
 +        // station's dial frequency).
 +        void showTipWindow_(wxString const& text, wxRect rect);
 +
-+        // A station's dial frequency is the list's tooltip while the
-+        // pointer's over its Frequency cell. (A tooltip, not the tip window:
++        // getDialFrequencyTip() is the list's tooltip while the pointer's
++        // over a Frequency cell. (A tooltip, not the tip window:
 +        // that would sit over the cell and take the first click of a
 +        // double-click, so no QSY.)
 +        void setFrequencyTip_(wxDataViewItem const& item);
@@ -3030,12 +3046,14 @@ index 6bafb0e5e..cd6138518 100644
  
  #if wxCHECK_VERSION(3,3,2)
          wxTipWindow::Ref tipWindow_;
-@@ -302,6 +314,10 @@ class FreeDVReporterDialog : public wxFrame
+@@ -302,6 +314,12 @@ class FreeDVReporterDialog : public wxFrame
                   return "";
               }
               
-+             // A station's dial frequency and the sideband it reports, as
-+             // shown over its Frequency cell, e.g. "14.2360MHz USB dial".
++             // What's shown over a station's Frequency cell: with centre
++             // frequencies, its dial frequency and the sideband it reports,
++             // e.g. "14.2360MHz USB dial"; with dial frequencies, just the
++             // sideband ("USB"), or nothing if it doesn't report one.
 +             wxString getDialFrequencyTip(wxDataViewItem& item);
 +
               wxString getUserMessage(wxDataViewItem& item)
@@ -3517,7 +3535,7 @@ index 119cf3727..f1adfb042 100644
          virtual void OnSystemColorChanged(wxSysColourChangedEvent& event) { event.Skip(); }
                  
 diff --git a/test/gui/test_reporter.py b/test/gui/test_reporter.py
-index bcf122e1d..a15ae6625 100644
+index bcf122e1d..0899f97b7 100644
 --- a/test/gui/test_reporter.py
 +++ b/test/gui/test_reporter.py
 @@ -1154,9 +1154,7 @@ def test_row_actions():
@@ -3531,7 +3549,7 @@ index bcf122e1d..a15ae6625 100644
              check_equal([row[CALLSIGN] for row in app.rows(LIST) if row["selected"]], [],
                          "Selected station after double-clicking")
              app.activate_row(LIST, (CALLSIGN, "VK5DGR"))
-@@ -2880,6 +2878,109 @@ def test_frequency_in_khz():
+@@ -2880,6 +2878,116 @@ def test_frequency_in_khz():
  
              quit_and_check_log(app)
  
@@ -3540,8 +3558,9 @@ index bcf122e1d..a15ae6625 100644
 +    frequencies as: Center"), the Frequency column shows each station's
 +    centre, dial + 1.5kHz, with no sideband, titled "Ctr MHz"; filters take
 +    centre frequencies and sorting is unchanged. With Dial it's as before.
-+    Either way, hovering over a station's frequency shows its dial frequency
-+    as a tooltip, even while the FreeDV Reporter window isn't the active one."""
++    Hovering over a station's frequency shows a tooltip, even while the
++    FreeDV Reporter window isn't the active one: with Center, its dial
++    frequency and sideband; with Dial, just the sideband."""
 +    def frequency_title(app):
 +        return [column for column in app.columns(LIST) if column["id"] == FREQUENCY][0]["title"].strip()
 +
@@ -3611,7 +3630,13 @@ index bcf122e1d..a15ae6625 100644
 +            wait_for_cell(app, "K1ABC", FREQUENCY, "18.1195")
 +            quit_and_check_log(app)
 +
-+        # With Dial, the column is as it always was.
++        # With Dial, the column is as it always was. The tip over a frequency
++        # is just the sideband, where the server passes it on.
++        try:
++            require_sidebands(server.viewer(), "K1ABC")
++            dial_tip = "USB"
++        except freedvtest.audio.Unavailable:
++            dial_tip = None
 +        with freedvtest.start(settings=reporter_settings(server.hostname,
 +                                                         **{"/Reporting/FrequencyAsCentre": False})) as app:
 +            open_reporter(app)
@@ -3620,12 +3645,12 @@ index bcf122e1d..a15ae6625 100644
 +            check_equal(frequency_title(app), "MHz", "Frequency column title")
 +            wait_for_cell(app, "K1ABC", FREQUENCY, lambda text: text.startswith("18.1180"))
 +
-+            # The dial frequency tip is there too.
++            # The sideband tip.
 +            app.activate("reporter")
 +            app.hover_row(LIST, (CALLSIGN, "K1ABC"), FREQUENCY)
 +            if sys.platform.startswith("linux"):
-+                app.wait_until(lambda: list_tooltip() in ("18.1180MHz USB dial", "18.1180MHz dial"), 5,
-+                               "K1ABC's dial frequency as the list's tooltip")
++                app.wait_until(lambda: list_tooltip() == dial_tip, 5,
++                               "K1ABC's sideband as the list's tooltip")
 +            app.hover_row(LIST, (CALLSIGN, "K1ABC"), CALLSIGN)
 +            if sys.platform.startswith("linux"):
 +                app.wait_until(lambda: list_tooltip() is None, 5, "no tooltip off the Frequency column")
@@ -3634,14 +3659,14 @@ index bcf122e1d..a15ae6625 100644
 +            app.activate("main")
 +            app.hover_row(LIST, (CALLSIGN, "K1ABC"), FREQUENCY)
 +            if sys.platform.startswith("linux"):
-+                app.wait_until(lambda: list_tooltip() in ("18.1180MHz USB dial", "18.1180MHz dial"), 5,
-+                               "K1ABC's dial frequency as the list's tooltip with the main window active")
++                app.wait_until(lambda: list_tooltip() == dial_tip, 5,
++                               "K1ABC's sideband as the list's tooltip with the main window active")
 +            quit_and_check_log(app)
 +
  def require_sidebands(viewer, callsign):
      """Skips the scenario if the server doesn't pass on the sideband of a
      station that's just reported one (servers from before it was)."""
-@@ -2910,8 +3011,17 @@ def radio_settings(server, radio):
+@@ -2910,8 +3018,17 @@ def radio_settings(server, radio):
  
  def test_sideband():
      """The sideband each station's radio is on (USB or LSB), where it says:
@@ -3661,7 +3686,7 @@ index bcf122e1d..a15ae6625 100644
      with ReporterServer() as server:
          probe = server.station("K1ABC", "FN42")
          probe.set_frequency(14236000, "USB")
-@@ -2927,18 +3037,26 @@ def test_sideband():
+@@ -2927,18 +3044,26 @@ def test_sideband():
              with audio_devices(), freedvtest.start(settings=radio_settings(server, radio)) as app:
                  open_reporter(app)
  
@@ -3674,56 +3699,56 @@ index bcf122e1d..a15ae6625 100644
 +                wait_for_cell(app, "VK5DGR", FREQUENCY, "7.1770")
                  wait_for_cell(app, "W6XYZ", FREQUENCY, "28.3300")
 +                app.activate("reporter")
-+                frequency_tip(app, "K1ABC", "14.2360MHz USB dial", "K1ABC's tooltip with USB")
-+                frequency_tip(app, "VK5DGR", "7.1770MHz LSB dial", "VK5DGR's tooltip with LSB")
-+                frequency_tip(app, "W6XYZ", "28.3300MHz dial", "W6XYZ's tooltip with no sideband")
++                frequency_tip(app, "K1ABC", "USB", "K1ABC's tooltip with USB")
++                frequency_tip(app, "VK5DGR", "LSB", "VK5DGR's tooltip with LSB")
++                frequency_tip(app, "W6XYZ", None, "W6XYZ's tooltip with no sideband")
  
 -                # A new sideband on the same frequency, then not saying.
 +                # A new sideband on the same frequency, then not saying (with
 +                # the pointer staying over it).
-+                frequency_tip(app, "K1ABC", "14.2360MHz USB dial", "K1ABC's tooltip with USB")
++                frequency_tip(app, "K1ABC", "USB", "K1ABC's tooltip with USB")
                  probe.set_frequency(14236000, "LSB")
 -                wait_for_cell(app, "K1ABC", FREQUENCY, "14.2360 LSB")
-+                frequency_tip(app, "K1ABC", "14.2360MHz LSB dial", "K1ABC's tooltip after it changed to LSB")
++                frequency_tip(app, "K1ABC", "LSB", "K1ABC's tooltip after it changed to LSB")
                  probe.set_frequency(14236000, "")
 -                wait_for_cell(app, "K1ABC", FREQUENCY, "14.2360")
-+                frequency_tip(app, "K1ABC", "14.2360MHz dial", "K1ABC's tooltip after it stopped saying")
++                frequency_tip(app, "K1ABC", None, "K1ABC's tooltip after it stopped saying")
                  probe.set_frequency(14236000, "USB")
 -                wait_for_cell(app, "K1ABC", FREQUENCY, "14.2360 USB")
-+                frequency_tip(app, "K1ABC", "14.2360MHz USB dial", "K1ABC's tooltip after it changed to USB")
++                frequency_tip(app, "K1ABC", "USB", "K1ABC's tooltip after it changed to USB")
 +                wait_for_cell(app, "K1ABC", FREQUENCY, "14.2360")
  
                  # Still sorted by the frequency itself.
                  app.click_column(LIST, FREQUENCY)
-@@ -2953,13 +3071,15 @@ def test_sideband():
+@@ -2953,13 +3078,15 @@ def test_sideband():
                                 description="FreeDV to connect to the radio")
                  viewer.wait_for_event("freq_change", CALLSIGN_OF_FREEDV,
                                        where=lambda data: data.get("sideband") == "USB", timeout=20)
 -                wait_for_cell(app, CALLSIGN_OF_FREEDV, FREQUENCY, "14.2360 USB", timeout=30)
 +                wait_for_cell(app, CALLSIGN_OF_FREEDV, FREQUENCY, "14.2360", timeout=30)
 +                app.activate("reporter")
-+                frequency_tip(app, CALLSIGN_OF_FREEDV, "14.2360MHz USB dial", "FreeDV's own tooltip with USB")
++                frequency_tip(app, CALLSIGN_OF_FREEDV, "USB", "FreeDV's own tooltip with USB")
  
                  # Following the radio: on LSB, then a mode that has neither.
                  radio.command("M LSB 2400")
                  viewer.wait_for_event("freq_change", CALLSIGN_OF_FREEDV,
                                        where=lambda data: data.get("sideband") == "LSB", timeout=20)
 -                wait_for_cell(app, CALLSIGN_OF_FREEDV, FREQUENCY, "14.2360 LSB", timeout=30)
-+                frequency_tip(app, CALLSIGN_OF_FREEDV, "14.2360MHz LSB dial", "FreeDV's own tooltip with LSB")
++                frequency_tip(app, CALLSIGN_OF_FREEDV, "LSB", "FreeDV's own tooltip with LSB")
                  # (Each sent with the frequency it's on.)
                  frequencies = [data["freq"] for data in viewer.events("freq_change", CALLSIGN_OF_FREEDV)
                                 if data.get("sideband") in ("USB", "LSB")]
-@@ -2968,7 +3088,8 @@ def test_sideband():
+@@ -2968,7 +3095,8 @@ def test_sideband():
                  radio.command("M AM 6000")
                  viewer.wait_for_event("freq_change", CALLSIGN_OF_FREEDV,
                                        where=lambda data: data.get("sideband") == "", timeout=20)
 -                wait_for_cell(app, CALLSIGN_OF_FREEDV, FREQUENCY, "14.2360", timeout=30)
-+                frequency_tip(app, CALLSIGN_OF_FREEDV, "14.2360MHz dial", "FreeDV's own tooltip with no sideband")
++                frequency_tip(app, CALLSIGN_OF_FREEDV, None, "FreeDV's own tooltip with no sideband")
 +                wait_for_cell(app, CALLSIGN_OF_FREEDV, FREQUENCY, "14.2360")
  
                  stop_modem(app)
                  quit_and_check_log(app, with_hamlib=True)
-@@ -3223,6 +3344,7 @@ SCENARIOS = {
+@@ -3223,6 +3351,7 @@ SCENARIOS = {
      "new_callsign": test_new_callsign,
      "refused_callsign": test_refused_callsign,
      "sort_every_column": test_sort_every_column,
