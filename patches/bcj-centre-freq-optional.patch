@@ -21,10 +21,10 @@ index a4a21ce54..b6ae868c7 100644
               COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/test/gui/test_settings.py ${scenario})
      set_tests_properties(gui_settings_${scenario} PROPERTIES LABELS gui SKIP_RETURN_CODE 77)
 diff --git a/USER_MANUAL.md b/USER_MANUAL.md
-index 522a5a38e..2e7e64f17 100644
+index 522a5a38e..ea55e0a9d 100644
 --- a/USER_MANUAL.md
 +++ b/USER_MANUAL.md
-@@ -306,6 +306,27 @@ FreeDV has standardized on upper sideband for RADE, regardless of the location i
+@@ -306,6 +306,29 @@ FreeDV has standardized on upper sideband for RADE, regardless of the location i
  
  Note that if in Analog mode, FreeDV will use the appropriate sideband for the band.  To ensure that the same portion of spectrum is used by both digital and analog modes FreeDV will adjust the radio frequency by +3kHz on the legacy LSB bands. i.e. 40, 80 and 160 meters. (For example, 7177 kHz becomes 7180 kHz when the Analog button is pushed.)
  
@@ -41,8 +41,10 @@ index 522a5a38e..2e7e64f17 100644
 +* The Predefined Frequencies list in Settings->Edit Settings->Rig Control shows and accepts center frequencies.
 +* The waterfall and spectrum plots are labeled relative to the center of the signal (0 at the center, 1.5kHz above the dial).
 +* The frequency column in the Tools->FreeDV Reporter window is titled "Ctr MHz" (or "Ctr kHz") and shows each station's
-+  center frequency, without the sideband. Column filters on it take center frequencies. Hovering over a station's
-+  frequency shows its dial frequency and the sideband it reports, e.g. "14.2360MHz USB dial".
++  center frequency, without the sideband. Column filters on it take center frequencies.
++
++With either setting, hovering over a station's frequency in the FreeDV Reporter window shows its dial frequency and the
++sideband it reports, e.g. "14.2360MHz USB dial".
 +
 +Only the display changes. The frequency sent to the radio, reported to FreeDV Reporter and PSK Reporter, written to
 +the log and saved in the configuration is still the dial frequency, so stations using either setting see each other on
@@ -52,15 +54,15 @@ index 522a5a38e..2e7e64f17 100644
  ## Transceiver Filters
  
  For most FreeDV use, your radio's receive and transmit filters should be set to the widest possible (typically around 3 kHz). 
-@@ -926,6 +947,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
+@@ -926,6 +949,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
      * RADE: fill in the missing high frequencies when transmitting with an 8 kHz mic (e.g. a Bluetooth headset). (PR #1614)
      * Settings: apply half duplex and the VOX tone immediately while running, allow changing the PTT key and TX/RX delay, and note which settings take effect the next time FreeDV starts. (PR #1631)
      * Settings: apply every setting while running, restarting the audio or reconnecting to the radio and reporting services as needed, once back on receive. (PR #1632, #1649)
-+    * Settings: optionally show RADEV2 frequencies as the center of the signal (dial + 1.5kHz) instead of the dial, with a matching column in FreeDV Reporter. Only the display changes. (PR #TBD) - thanks @barjac!
++    * Settings: optionally show RADEV2 frequencies as the center of the signal (dial + 1.5kHz) instead of the dial, including in FreeDV Reporter's Frequency column. Hovering over a station's frequency in FreeDV Reporter shows its dial frequency and sideband. Only the display changes. (PR #1675) - thanks @barjac!
      * FreeDV Reporter: report which sideband (USB or LSB) the radio is on, and show other stations' after their frequencies. (PR #1644)
      * Spectrum and Waterfall: show ">>>" or "<<<" beside the tuning line when a received RADE signal is too far off the frequency FreeDV is tuned to. (PR #1664)
      * Reporting: take callsigns of up to 32 characters, including prefixes and suffixes, which RADEV2 carries. (Longer callsigns take longer to appear to other stations.) (PR #1664)
-@@ -983,6 +1005,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
+@@ -983,6 +1007,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
      * Keep windows where they were left on displays above or to the left of the main one, or further right than 2048 pixels, while still bringing back any that are no longer on a display. (PR #1650)
      * Settings: refuse a grid square that isn't one. (PR #1656)
      * Easy Setup and Audio Options: refuse a grid square or sample rate that isn't one, keeping the value the box was given; a device listing no sample rates uses its own default, and the audio Test buttons use the rate of the device being tested. (PR #1657)
@@ -68,7 +70,7 @@ index 522a5a38e..2e7e64f17 100644
      * Settings: don't list a frequency too small to show. (PR #1660)
      * Rig control: bounds-check the Hamlib model list, and make a second serial connect a no-op. (PR #1661)
      * Fix PTT input, Reporter queue and Time-Out Timer callbacks that outlive their objects. (PR #1668)
-@@ -992,6 +1015,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
+@@ -992,6 +1017,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
      * User manual: Explain why the sound server can move FreeDV's audio on Linux, and the audio problems caused by several USB audio devices sharing a hub. (PR #1652)
  3. Build system:
      * Build the macOS DMG as ULFO. (PR #1639)
@@ -2651,7 +2653,7 @@ index 7080ebdbb..39e658e23 100644
          /* Time-Out Timer options */
          wxCheckBox    *m_ckboxTOTTimerEnabled;
 diff --git a/src/gui/dialogs/freedv_reporter.cpp b/src/gui/dialogs/freedv_reporter.cpp
-index d3c9d1c2e..6a18233ed 100644
+index d3c9d1c2e..47dc95726 100644
 --- a/src/gui/dialogs/freedv_reporter.cpp
 +++ b/src/gui/dialogs/freedv_reporter.cpp
 @@ -87,11 +87,45 @@ static bool isSortingColumn_(const wxDataViewColumn* sortingColumn, unsigned int
@@ -2854,7 +2856,7 @@ index d3c9d1c2e..6a18233ed 100644
          {
              tempCallsign_ = model->getCallsign(item);
          }
-+        else if (col->GetModelColumn() == FREQUENCY_COL && showingCentreFrequency_())
++        else if (col->GetModelColumn() == FREQUENCY_COL)
 +        {
 +            setFrequencyTip_(item);
 +        }
@@ -2864,7 +2866,7 @@ index d3c9d1c2e..6a18233ed 100644
          }
 +
 +        // Off the Frequency cells: no dial frequency tip.
-+        if (col->GetModelColumn() != FREQUENCY_COL || !showingCentreFrequency_())
++        if (col->GetModelColumn() != FREQUENCY_COL)
 +        {
 +            setFrequencyTip_(wxDataViewItem());
 +        }
@@ -2879,7 +2881,7 @@ index d3c9d1c2e..6a18233ed 100644
 +
 +wxString FreeDVReporterDialog::FreeDVReporterDataModel::getDialFrequencyTip(wxDataViewItem& item)
 +{
-+    if (!item.IsOk() || !showingCentreFrequency_())
++    if (!item.IsOk())
 +    {
 +        return wxT("");
 +    }
@@ -2926,7 +2928,7 @@ index d3c9d1c2e..6a18233ed 100644
                      break;
                  default:
 diff --git a/src/gui/dialogs/freedv_reporter.h b/src/gui/dialogs/freedv_reporter.h
-index 6bafb0e5e..62cc405fd 100644
+index 6bafb0e5e..363be39e5 100644
 --- a/src/gui/dialogs/freedv_reporter.h
 +++ b/src/gui/dialogs/freedv_reporter.h
 @@ -166,6 +166,17 @@ class FreeDVReporterDialog : public wxFrame
@@ -2938,10 +2940,10 @@ index 6bafb0e5e..62cc405fd 100644
 +        // station's dial frequency).
 +        void showTipWindow_(wxString const& text, wxRect rect);
 +
-+        // With centre frequencies shown, a station's dial frequency is the
-+        // list's tooltip while the pointer's over its Frequency cell. (A
-+        // tooltip, not the tip window: that would sit over the cell and take
-+        // the first click of a double-click, so no QSY.)
++        // A station's dial frequency is the list's tooltip while the
++        // pointer's over its Frequency cell. (A tooltip, not the tip window:
++        // that would sit over the cell and take the first click of a
++        // double-click, so no QSY.)
 +        void setFrequencyTip_(wxDataViewItem const& item);
 +        wxWindow* listToolTipWindow_();
          void OnFilterTrackingEnable(wxCommandEvent& event);
@@ -2955,13 +2957,12 @@ index 6bafb0e5e..62cc405fd 100644
  
  #if wxCHECK_VERSION(3,3,2)
          wxTipWindow::Ref tipWindow_;
-@@ -302,6 +314,11 @@ class FreeDVReporterDialog : public wxFrame
+@@ -302,6 +314,10 @@ class FreeDVReporterDialog : public wxFrame
                   return "";
               }
               
 +             // A station's dial frequency and the sideband it reports, as
-+             // shown over its Frequency cell while centre frequencies are
-+             // shown, e.g. "14.2360MHz USB dial".
++             // shown over its Frequency cell, e.g. "14.2360MHz USB dial".
 +             wxString getDialFrequencyTip(wxDataViewItem& item);
 +
               wxString getUserMessage(wxDataViewItem& item)
@@ -3443,10 +3444,10 @@ index 119cf3727..f1adfb042 100644
          virtual void OnSystemColorChanged(wxSysColourChangedEvent& event) { event.Skip(); }
                  
 diff --git a/test/gui/test_reporter.py b/test/gui/test_reporter.py
-index bcf122e1d..7197764c5 100644
+index bcf122e1d..0bb488208 100644
 --- a/test/gui/test_reporter.py
 +++ b/test/gui/test_reporter.py
-@@ -2880,6 +2880,90 @@ def test_frequency_in_khz():
+@@ -2880,6 +2880,102 @@ def test_frequency_in_khz():
  
              quit_and_check_log(app)
  
@@ -3454,7 +3455,9 @@ index bcf122e1d..7197764c5 100644
 +    """With centre frequencies chosen (Settings, Rig Control, "Show
 +    frequencies as: Center"), the Frequency column shows each station's
 +    centre, dial + 1.5kHz, with no sideband, titled "Ctr MHz"; filters take
-+    centre frequencies and sorting is unchanged. With Dial it's as before."""
++    centre frequencies and sorting is unchanged. With Dial it's as before.
++    Either way, hovering over a station's frequency shows its dial frequency
++    as a tooltip."""
 +    def frequency_title(app):
 +        return [column for column in app.columns(LIST) if column["id"] == FREQUENCY][0]["title"].strip()
 +
@@ -3465,6 +3468,9 @@ index bcf122e1d..7197764c5 100644
 +        app.click("@Set Column Filter/OK")
 +        app.wait_for_window_closed("@Set Column Filter")
 +        app.activate("reporter")
++
++    def list_tooltip():
++        return app.get(LIST).get("tooltip")
 +
 +    with ReporterServer() as server:
 +        k1abc = server.station("K1ABC", "FN42")
@@ -3484,9 +3490,6 @@ index bcf122e1d..7197764c5 100644
 +            # tooltip (a tooltip rather than a tip window over the cell, so
 +            # that a double-click there still reaches the list). (On Windows
 +            # the tooltip is on the list's inner window, which isn't checked.)
-+            def list_tooltip():
-+                return app.get(LIST).get("tooltip")
-+
 +            app.activate("reporter")
 +            app.hover_row(LIST, (CALLSIGN, "K1ABC"), FREQUENCY)
 +            if sys.platform.startswith("linux"):
@@ -3532,12 +3535,22 @@ index bcf122e1d..7197764c5 100644
 +                           "K1ABC and W6XYZ to be listed")
 +            check_equal(frequency_title(app), "MHz", "Frequency column title")
 +            wait_for_cell(app, "K1ABC", FREQUENCY, lambda text: text.startswith("18.1180"))
++
++            # The dial frequency tip is there too.
++            app.activate("reporter")
++            app.hover_row(LIST, (CALLSIGN, "K1ABC"), FREQUENCY)
++            if sys.platform.startswith("linux"):
++                app.wait_until(lambda: list_tooltip() in ("18.1180MHz USB dial", "18.1180MHz dial"), 5,
++                               "K1ABC's dial frequency as the list's tooltip")
++            app.hover_row(LIST, (CALLSIGN, "K1ABC"), CALLSIGN)
++            if sys.platform.startswith("linux"):
++                app.wait_until(lambda: list_tooltip() is None, 5, "no tooltip off the Frequency column")
 +            quit_and_check_log(app)
 +
  def require_sidebands(viewer, callsign):
      """Skips the scenario if the server doesn't pass on the sideband of a
      station that's just reported one (servers from before it was)."""
-@@ -3223,6 +3307,7 @@ SCENARIOS = {
+@@ -3223,6 +3319,7 @@ SCENARIOS = {
      "new_callsign": test_new_callsign,
      "refused_callsign": test_refused_callsign,
      "sort_every_column": test_sort_every_column,
