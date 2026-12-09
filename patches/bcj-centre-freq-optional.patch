@@ -1,8 +1,8 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 96d22937e..707071761 100644
+index a4a21ce54..b6ae868c7 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -939,7 +939,7 @@ endforeach(scenario)
+@@ -949,7 +949,7 @@ endforeach(scenario)
  # These also need a window manager to be running and, other than live_view
  # (which is skipped if the public FreeDV Reporter server can't be reached), the
  # Python packages listed in test/gui/freedvtest/reporter.py.
@@ -11,7 +11,7 @@ index 96d22937e..707071761 100644
      add_test(NAME gui_reporter_${scenario}
               COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/test/gui/test_reporter.py ${scenario})
      set_tests_properties(gui_reporter_${scenario} PROPERTIES LABELS gui SKIP_RETURN_CODE 77)
-@@ -955,7 +955,7 @@ if(LINUX)
+@@ -965,7 +965,7 @@ if(LINUX)
      freedv_set_test_pass_criteria(gui_reporter_dark_appearance)
  endif(LINUX)
  
@@ -21,7 +21,7 @@ index 96d22937e..707071761 100644
               COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/test/gui/test_settings.py ${scenario})
      set_tests_properties(gui_settings_${scenario} PROPERTIES LABELS gui SKIP_RETURN_CODE 77)
 diff --git a/USER_MANUAL.md b/USER_MANUAL.md
-index 522a5a38e..c79509566 100644
+index 522a5a38e..2e7e64f17 100644
 --- a/USER_MANUAL.md
 +++ b/USER_MANUAL.md
 @@ -306,6 +306,27 @@ FreeDV has standardized on upper sideband for RADE, regardless of the location i
@@ -32,7 +32,7 @@ index 522a5a38e..c79509566 100644
 +
 +By default FreeDV shows frequencies as your radio's USB dial reading. As RADEV2 is always on USB, its signal is centered
 +1.5kHz above the dial, and some operators prefer to see that center frequency instead. To do this, select "Center" for
-+"Show frequencies as" in Settings->Edit Settings->Rig Control, next to "Frequency entry in kHz". With "Center" selected:
++"Show frequencies as" in Settings->Edit Settings->Rig Control. With "Center" selected:
 +
 +* The frequency box in the main window is labeled "Center Freq." and shows and accepts center frequencies (e.g. 14.2375
 +  for a dial of 14.2360). Hovering over it shows the matching dial frequency and the radio's mode, e.g. "14.2360MHz USB
@@ -60,6 +60,22 @@ index 522a5a38e..c79509566 100644
      * FreeDV Reporter: report which sideband (USB or LSB) the radio is on, and show other stations' after their frequencies. (PR #1644)
      * Spectrum and Waterfall: show ">>>" or "<<<" beside the tuning line when a received RADE signal is too far off the frequency FreeDV is tuned to. (PR #1664)
      * Reporting: take callsigns of up to 32 characters, including prefixes and suffixes, which RADEV2 carries. (Longer callsigns take longer to appear to other stations.) (PR #1664)
+@@ -983,6 +1005,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
+     * Keep windows where they were left on displays above or to the left of the main one, or further right than 2048 pixels, while still bringing back any that are no longer on a display. (PR #1650)
+     * Settings: refuse a grid square that isn't one. (PR #1656)
+     * Easy Setup and Audio Options: refuse a grid square or sample rate that isn't one, keeping the value the box was given; a device listing no sample rates uses its own default, and the audio Test buttons use the rate of the device being tested. (PR #1657)
++    * Audio Config: fix a crash when the GUI is slow to draw a Test button's plot. (PR #1680) - thanks @sq9fk!
+     * Settings: don't list a frequency too small to show. (PR #1660)
+     * Rig control: bounds-check the Hamlib model list, and make a second serial connect a no-op. (PR #1661)
+     * Fix PTT input, Reporter queue and Time-Out Timer callbacks that outlive their objects. (PR #1668)
+@@ -992,6 +1015,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
+     * User manual: Explain why the sound server can move FreeDV's audio on Linux, and the audio problems caused by several USB audio devices sharing a hub. (PR #1652)
+ 3. Build system:
+     * Build the macOS DMG as ULFO. (PR #1639)
++    * Match log message formats to their arguments, so that FreeDV builds when freedv-backend checks them. (PR #1682)
+ 
+ ## V2.4.1 October 2026
+ 
 diff --git a/po/freedv.pot b/po/freedv.pot
 index 664e7bc34..482a28b3e 100644
 --- a/po/freedv.pot
@@ -2494,19 +2510,15 @@ index 76c0936a7..481da3dd4 100644
          void        OnDoubleClickCommon(wxMouseEvent& event);
  
 diff --git a/src/gui/dialogs/dlg_options.cpp b/src/gui/dialogs/dlg_options.cpp
-index 8b407a529..54ca92ca7 100644
+index 8b407a529..16815259e 100644
 --- a/src/gui/dialogs/dlg_options.cpp
 +++ b/src/gui/dialogs/dlg_options.cpp
-@@ -604,8 +604,23 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
-     m_ckboxSaveRestoreFrequency->SetToolTip(_("When checked, Start sets the radio to the frequency FreeDV last used, and Stop returns the radio to the frequency and mode it had before Start. When unchecked, FreeDV shows the radio's current frequency on Start and leaves the radio where it is on Stop."));
-     sbSizer_hamlib->Add(m_ckboxSaveRestoreFrequency, 0, static_cast<int>(wxALL) | wxALIGN_LEFT, 5);
-     
-+    // Units, then dial or centre (display only), on one row.
-+    wxSizer* freqDisplaySizer = new wxBoxSizer(wxHORIZONTAL);
+@@ -607,6 +607,21 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
      m_ckboxFrequencyEntryAsKHz = new wxCheckBox(sb_hamlib, wxID_ANY, _("Frequency entry in kHz"), wxDefaultPosition, wxDefaultSize, wxCHK_2STATE);
--    sbSizer_hamlib->Add(m_ckboxFrequencyEntryAsKHz, 0, static_cast<int>(wxALL) | wxALIGN_LEFT, 5);
-+    freqDisplaySizer->Add(m_ckboxFrequencyEntryAsKHz, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
-+
+     sbSizer_hamlib->Add(m_ckboxFrequencyEntryAsKHz, 0, static_cast<int>(wxALL) | wxALIGN_LEFT, 5);
+ 
++    // Dial or centre (display only), on its own row.
++    wxSizer* freqDisplaySizer = new wxBoxSizer(wxHORIZONTAL);
 +    wxString freqDisplayTip = _("Center shows and takes frequencies as the center of the signal, 1.5kHz above the USB dial, including in FreeDV Reporter's Frequency column. Analog mode always shows the dial. Only the display changes: the radio, FreeDV Reporter, PSK Reporter and logs still use the dial frequency.");
 +    wxStaticText* labelFreqDisplay = new wxStaticText(sb_hamlib, wxID_ANY, _("Show frequencies as:"), wxDefaultPosition, wxDefaultSize, 0);
 +    labelFreqDisplay->SetToolTip(freqDisplayTip);
@@ -2519,9 +2531,10 @@ index 8b407a529..54ca92ca7 100644
 +    m_rbFrequencyCentre->SetToolTip(freqDisplayTip);
 +    freqDisplaySizer->Add(m_rbFrequencyCentre, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
 +    sbSizer_hamlib->Add(freqDisplaySizer, 0, static_cast<int>(wxALL) | wxALIGN_LEFT, 0);
- 
++
      sizerRigControl->Add(sbSizer_hamlib,0, static_cast<int>(wxALL) | static_cast<int>(wxEXPAND), 5);
      sizerRigControl->Add(
+         addRunningNote_(m_rigControlTab, _("FreeDV is running: frequency/mode control changes reconnect to the radio when applied."), "runningNoteRigControl"),
 @@ -752,7 +767,7 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
      
      sbSizer_PlotSettings->Add(spectrumPanelControlSizer, 0, static_cast<int>(wxALL) | static_cast<int>(wxEXPAND), 5);
@@ -2955,7 +2968,7 @@ index 6bafb0e5e..62cc405fd 100644
               {
                   if (item.IsOk())
 diff --git a/src/main.cpp b/src/main.cpp
-index 6e1e87ddc..36c422935 100644
+index 97c706c50..5acb47c5a 100644
 --- a/src/main.cpp
 +++ b/src/main.cpp
 @@ -772,6 +772,26 @@ void MainApp::UnitTest_()
