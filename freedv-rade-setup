@@ -2776,6 +2776,8 @@ wait_for_nodes() {
             node_exists "$n" || missing+=" $n"
         done
         [[ -z $missing ]] && return 0
+        # say why there's a pause, so it doesn't look hung
+        ((i == 0)) && echo "Checking for audio devices..."
         sleep 0.2
     done
     echo "WARNING: not found (unplugged?):$missing"
