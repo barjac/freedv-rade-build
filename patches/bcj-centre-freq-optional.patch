@@ -21,7 +21,7 @@ index a4a21ce54..b6ae868c7 100644
               COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/test/gui/test_settings.py ${scenario})
      set_tests_properties(gui_settings_${scenario} PROPERTIES LABELS gui SKIP_RETURN_CODE 77)
 diff --git a/USER_MANUAL.md b/USER_MANUAL.md
-index 522a5a38e..ea55e0a9d 100644
+index 522a5a38e..3a1a64f90 100644
 --- a/USER_MANUAL.md
 +++ b/USER_MANUAL.md
 @@ -306,6 +306,29 @@ FreeDV has standardized on upper sideband for RADE, regardless of the location i
@@ -44,7 +44,7 @@ index 522a5a38e..ea55e0a9d 100644
 +  center frequency, without the sideband. Column filters on it take center frequencies.
 +
 +With either setting, hovering over a station's frequency in the FreeDV Reporter window shows its dial frequency and the
-+sideband it reports, e.g. "14.2360MHz USB dial".
++sideband it reports, e.g. "14.2360MHz USB dial", even when the FreeDV Reporter window isn't the active one.
 +
 +Only the display changes. The frequency sent to the radio, reported to FreeDV Reporter and PSK Reporter, written to
 +the log and saved in the configuration is still the dial frequency, so stations using either setting see each other on
@@ -2653,7 +2653,7 @@ index 7080ebdbb..39e658e23 100644
          /* Time-Out Timer options */
          wxCheckBox    *m_ckboxTOTTimerEnabled;
 diff --git a/src/gui/dialogs/freedv_reporter.cpp b/src/gui/dialogs/freedv_reporter.cpp
-index d3c9d1c2e..47dc95726 100644
+index d3c9d1c2e..c2a10a6d5 100644
 --- a/src/gui/dialogs/freedv_reporter.cpp
 +++ b/src/gui/dialogs/freedv_reporter.cpp
 @@ -87,11 +87,45 @@ static bool isSortingColumn_(const wxDataViewColumn* sortingColumn, unsigned int
@@ -2815,7 +2815,30 @@ index d3c9d1c2e..47dc95726 100644
  void FreeDVReporterDialog::AdjustToolTip(wxMouseEvent&)
  {
      const wxPoint pt = wxGetMousePosition();
-@@ -1764,50 +1862,64 @@ void FreeDVReporterDialog::AdjustToolTip(wxMouseEvent&)
+@@ -1748,8 +1846,21 @@ void FreeDVReporterDialog::AdjustToolTip(wxMouseEvent&)
+     
+     wxRect rect;
+     wxDataViewItem item;
+-    wxDataViewColumn* col;
++    wxDataViewColumn* col = nullptr;
+     m_listSpots->HitTest(wxPoint(mouseX, mouseY), item, col);
++
++    // The dial frequency tip is an ordinary tooltip, so it's set even while
++    // this window isn't active: hovering over the list from the main window
++    // still shows it.
++    if (item.IsOk() && col != nullptr && col->GetModelColumn() == FREQUENCY_COL)
++    {
++        setFrequencyTip_(item);
++    }
++    else
++    {
++        setFrequencyTip_(wxDataViewItem());
++    }
++
+     if (item.IsOk() && IsActive())
+     {
+         // Linux workaround to avoid inadvertent selections.
+@@ -1764,35 +1875,9 @@ void FreeDVReporterDialog::AdjustToolTip(wxMouseEvent&)
          {
              tempUserMessage_ = model->getUserMessage(item);
              rect = m_listSpots->GetItemRect(item, col);
@@ -2853,32 +2876,10 @@ index d3c9d1c2e..47dc95726 100644
              }
          }
          else if (col->GetModelColumn() == CALLSIGN_COL)
-         {
-             tempCallsign_ = model->getCallsign(item);
-         }
-+        else if (col->GetModelColumn() == FREQUENCY_COL)
-+        {
-+            setFrequencyTip_(item);
-+        }
-         else if (col->GetModelColumn() == LAST_RX_CALLSIGN_COL)
-         {
-             tempCallsign_ = model->getRxCallsign(item);
-         }
-+
-+        // Off the Frequency cells: no dial frequency tip.
-+        if (col->GetModelColumn() != FREQUENCY_COL)
-+        {
-+            setFrequencyTip_(wxDataViewItem());
-+        }
+@@ -1811,6 +1896,35 @@ void FreeDVReporterDialog::AdjustToolTip(wxMouseEvent&)
      }
-     else
-     {
-         tempUserMessage_ = wxT("");
-         tempCallsign_ = wxT("");
-+        setFrequencyTip_(wxDataViewItem());
-+    }
-+}
-+
+ }
+ 
 +wxString FreeDVReporterDialog::FreeDVReporterDataModel::getDialFrequencyTip(wxDataViewItem& item)
 +{
 +    if (!item.IsOk())
@@ -2905,10 +2906,13 @@ index d3c9d1c2e..47dc95726 100644
 +        default:
 +            // TRANSLATORS: %s is a frequency with its units, e.g. 14.2345MHz.
 +            return wxString::Format(_("%s dial"), dialFreqString);
-     }
- }
- 
-@@ -2814,14 +2926,15 @@ bool FreeDVReporterDialog::FreeDVReporterDataModel::isFiltered_(ReporterData* da
++    }
++}
++
+ void FreeDVReporterDialog::OnRightClickSpotsList(wxContextMenuEvent&)
+ {
+     wxDataViewEvent contextEvent;
+@@ -2814,14 +2928,15 @@ bool FreeDVReporterDialog::FreeDVReporterDataModel::isFiltered_(ReporterData* da
                      rowNum = data->snrVal;
                      break;
                  case FREQUENCY_COL:
@@ -3444,10 +3448,10 @@ index 119cf3727..f1adfb042 100644
          virtual void OnSystemColorChanged(wxSysColourChangedEvent& event) { event.Skip(); }
                  
 diff --git a/test/gui/test_reporter.py b/test/gui/test_reporter.py
-index bcf122e1d..0bb488208 100644
+index bcf122e1d..223c5d879 100644
 --- a/test/gui/test_reporter.py
 +++ b/test/gui/test_reporter.py
-@@ -2880,6 +2880,102 @@ def test_frequency_in_khz():
+@@ -2880,6 +2880,109 @@ def test_frequency_in_khz():
  
              quit_and_check_log(app)
  
@@ -3457,7 +3461,7 @@ index bcf122e1d..0bb488208 100644
 +    centre, dial + 1.5kHz, with no sideband, titled "Ctr MHz"; filters take
 +    centre frequencies and sorting is unchanged. With Dial it's as before.
 +    Either way, hovering over a station's frequency shows its dial frequency
-+    as a tooltip."""
++    as a tooltip, even while the FreeDV Reporter window isn't the active one."""
 +    def frequency_title(app):
 +        return [column for column in app.columns(LIST) if column["id"] == FREQUENCY][0]["title"].strip()
 +
@@ -3545,12 +3549,19 @@ index bcf122e1d..0bb488208 100644
 +            app.hover_row(LIST, (CALLSIGN, "K1ABC"), CALLSIGN)
 +            if sys.platform.startswith("linux"):
 +                app.wait_until(lambda: list_tooltip() is None, 5, "no tooltip off the Frequency column")
++
++            # And while the main window is the active one.
++            app.activate("main")
++            app.hover_row(LIST, (CALLSIGN, "K1ABC"), FREQUENCY)
++            if sys.platform.startswith("linux"):
++                app.wait_until(lambda: list_tooltip() in ("18.1180MHz USB dial", "18.1180MHz dial"), 5,
++                               "K1ABC's dial frequency as the list's tooltip with the main window active")
 +            quit_and_check_log(app)
 +
  def require_sidebands(viewer, callsign):
      """Skips the scenario if the server doesn't pass on the sideband of a
      station that's just reported one (servers from before it was)."""
-@@ -3223,6 +3319,7 @@ SCENARIOS = {
+@@ -3223,6 +3326,7 @@ SCENARIOS = {
      "new_callsign": test_new_callsign,
      "refused_callsign": test_refused_callsign,
      "sort_every_column": test_sort_every_column,
