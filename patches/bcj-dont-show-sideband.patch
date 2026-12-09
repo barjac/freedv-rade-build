@@ -1,0 +1,3830 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index a4a21ce54..b6ae868c7 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -949,7 +949,7 @@ endforeach(scenario)
+ # These also need a window manager to be running and, other than live_view
+ # (which is skipped if the public FreeDV Reporter server can't be reached), the
+ # Python packages listed in test/gui/freedvtest/reporter.py.
+-foreach(scenario live_view stations sorting sorted_updates updates_while_sorted display_options damaged_layout sort_every_column tied_and_missing_times band_filter column_filters numeric_filters idle_filter columns status_message status_message_flags text_filters saved_filters selection qsy qsy_with_radio row_actions selected_row_then_removed turn_off off_at_start settings_while_running new_callsign refused_callsign window window_position connection_burst frequency_in_khz sideband sideband_follow sideband_manual sideband_analog)
++foreach(scenario live_view stations sorting sorted_updates updates_while_sorted display_options damaged_layout sort_every_column centre_frequency_column tied_and_missing_times band_filter column_filters numeric_filters idle_filter columns status_message status_message_flags text_filters saved_filters selection qsy qsy_with_radio row_actions selected_row_then_removed turn_off off_at_start settings_while_running new_callsign refused_callsign window window_position connection_burst frequency_in_khz sideband sideband_follow sideband_manual sideband_analog)
+     add_test(NAME gui_reporter_${scenario}
+              COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/test/gui/test_reporter.py ${scenario})
+     set_tests_properties(gui_reporter_${scenario} PROPERTIES LABELS gui SKIP_RETURN_CODE 77)
+@@ -965,7 +965,7 @@ if(LINUX)
+     freedv_set_test_pass_criteria(gui_reporter_dark_appearance)
+ endif(LINUX)
+ 
+-foreach(scenario buttons audio audio_tests radio ptt_test rig_control frequency_list frequency_list_from_main_window reporting voice_keyer display modem_and_debugging invalid_numbers invalid_grid_square saved_invalid_grid_square invalid_callsign saved_invalid_callsign out_of_range_config ptt_key_names auto_start while_running opened_while_running)
++foreach(scenario buttons audio audio_tests radio ptt_test rig_control frequency_list frequency_list_from_main_window reporting voice_keyer display centre_frequency_display modem_and_debugging invalid_numbers invalid_grid_square saved_invalid_grid_square invalid_callsign saved_invalid_callsign out_of_range_config ptt_key_names auto_start while_running opened_while_running)
+     add_test(NAME gui_settings_${scenario}
+              COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/test/gui/test_settings.py ${scenario})
+     set_tests_properties(gui_settings_${scenario} PROPERTIES LABELS gui SKIP_RETURN_CODE 77)
+diff --git a/USER_MANUAL.md b/USER_MANUAL.md
+index 522a5a38e..8bdb0af56 100644
+--- a/USER_MANUAL.md
++++ b/USER_MANUAL.md
+@@ -306,6 +306,29 @@ FreeDV has standardized on upper sideband for RADE, regardless of the location i
+ 
+ Note that if in Analog mode, FreeDV will use the appropriate sideband for the band.  To ensure that the same portion of spectrum is used by both digital and analog modes FreeDV will adjust the radio frequency by +3kHz on the legacy LSB bands. i.e. 40, 80 and 160 meters. (For example, 7177 kHz becomes 7180 kHz when the Analog button is pushed.)
+ 
++### Dial or Center Frequency
++
++By default FreeDV shows frequencies as your radio's USB dial reading. As RADEV2 is always on USB, its signal is centered
++1.5kHz above the dial, and some operators prefer to see that center frequency instead. To do this, select "Center" for
++"Show frequencies as" in Settings->Edit Settings->Rig Control. With "Center" selected:
++
++* The frequency box in the main window is labeled "Center Freq." and shows and accepts center frequencies (e.g. 14.2375
++  for a dial of 14.2360). Hovering over it shows the matching dial frequency and the radio's mode, e.g. "14.2360MHz USB
++  dial" (or "LSB" if the radio is on the wrong sideband). Hovering over a frequency in its drop-down list shows that
++  frequency's USB dial in the same way.
++* The Predefined Frequencies list in Settings->Edit Settings->Rig Control shows and accepts center frequencies.
++* The waterfall and spectrum plots are labeled relative to the center of the signal (0 at the center, 1.5kHz above the dial).
++* The frequency column in the Tools->FreeDV Reporter window is titled "Ctr MHz" (or "Ctr kHz") and shows each station's
++  center frequency. Column filters on it take center frequencies.
++
++With either setting, hovering over a station's frequency in the FreeDV Reporter window shows its dial frequency and the
++sideband it reports, e.g. "14.2360MHz USB dial", even when the FreeDV Reporter window isn't the active one.
++
++Only the display changes. The frequency sent to the radio, reported to FreeDV Reporter and PSK Reporter, written to
++the log and saved in the configuration is still the dial frequency, so stations using either setting see each other on
++the same frequencies, and the FreeDV Reporter website continues to show dial frequencies. In Analog mode FreeDV always
++shows the dial frequency.
++
+ ## Transceiver Filters
+ 
+ For most FreeDV use, your radio's receive and transmit filters should be set to the widest possible (typically around 3 kHz). 
+@@ -440,8 +463,9 @@ frequency is changed in the application, the radio will also change its frequenc
+ the Tools->FreeDV Reporter window will also cause this frequency to change to match the other user.
+ 
+ With Hamlib or OmniRig enabled (and "Manual Frequency Reporting" turned off), FreeDV also reports which sideband 
+-(USB or LSB) the radio is on. Other stations' sidebands, where their versions of FreeDV report them, are shown after
+-their frequencies in the Tools->FreeDV Reporter window (e.g. "14.2360 USB") and on the FreeDV Reporter website.
++(USB or LSB) the radio is on. Other stations' sidebands, where their versions of FreeDV report them, are shown when
++hovering over their frequencies in the Tools->FreeDV Reporter window (e.g. "14.2360MHz USB dial") and on the FreeDV
++Reporter website.
+ Double-clicking a station that reports its sideband, or accepting its QSY request, also puts the radio on that 
+ sideband (in the radio's data mode, e.g. LSB-D, unless "Use USB instead of DIGU" is checked in Settings) for as long as
+ FreeDV stays on that frequency, even if that isn't the sideband usually used on that band (e.g. LSB on 20 meters). A QSY
+@@ -926,7 +950,9 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
+     * RADE: fill in the missing high frequencies when transmitting with an 8 kHz mic (e.g. a Bluetooth headset). (PR #1614)
+     * Settings: apply half duplex and the VOX tone immediately while running, allow changing the PTT key and TX/RX delay, and note which settings take effect the next time FreeDV starts. (PR #1631)
+     * Settings: apply every setting while running, restarting the audio or reconnecting to the radio and reporting services as needed, once back on receive. (PR #1632, #1649)
++    * Settings: optionally show RADEV2 frequencies as the center of the signal (dial + 1.5kHz) instead of the dial, including in FreeDV Reporter's Frequency column. Hovering over a station's frequency in FreeDV Reporter shows its dial frequency and sideband. Only the display changes. (PR #1675) - thanks @barjac!
+     * FreeDV Reporter: report which sideband (USB or LSB) the radio is on, and show other stations' after their frequencies. (PR #1644)
++    * FreeDV Reporter: show stations' sidebands in the tooltip over their frequencies rather than after them. (PR #TBD) - thanks @barjac!
+     * Spectrum and Waterfall: show ">>>" or "<<<" beside the tuning line when a received RADE signal is too far off the frequency FreeDV is tuned to. (PR #1664)
+     * Reporting: take callsigns of up to 32 characters, including prefixes and suffixes, which RADEV2 carries. (Longer callsigns take longer to appear to other stations.) (PR #1664)
+ 2. Bugfixes:
+@@ -983,6 +1009,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
+     * Keep windows where they were left on displays above or to the left of the main one, or further right than 2048 pixels, while still bringing back any that are no longer on a display. (PR #1650)
+     * Settings: refuse a grid square that isn't one. (PR #1656)
+     * Easy Setup and Audio Options: refuse a grid square or sample rate that isn't one, keeping the value the box was given; a device listing no sample rates uses its own default, and the audio Test buttons use the rate of the device being tested. (PR #1657)
++    * Audio Config: fix a crash when the GUI is slow to draw a Test button's plot. (PR #1680) - thanks @sq9fk!
+     * Settings: don't list a frequency too small to show. (PR #1660)
+     * Rig control: bounds-check the Hamlib model list, and make a second serial connect a no-op. (PR #1661)
+     * Fix PTT input, Reporter queue and Time-Out Timer callbacks that outlive their objects. (PR #1668)
+@@ -992,6 +1019,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
+     * User manual: Explain why the sound server can move FreeDV's audio on Linux, and the audio problems caused by several USB audio devices sharing a hub. (PR #1652)
+ 3. Build system:
+     * Build the macOS DMG as ULFO. (PR #1639)
++    * Match log message formats to their arguments, so that FreeDV builds when freedv-backend checks them. (PR #1682)
+ 
+ ## V2.4.1 October 2026
+ 
+diff --git a/po/freedv.pot b/po/freedv.pot
+index 664e7bc34..482a28b3e 100644
+--- a/po/freedv.pot
++++ b/po/freedv.pot
+@@ -1,13 +1,14 @@
+-# FreeDV language translation template
+-# Copyright (C) 2026 FreeDV Project
++# SOME DESCRIPTIVE TITLE.
++# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
+ # This file is distributed under the same license as the FreeDV package.
++# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+ #
+ #, fuzzy
+ msgid ""
+ msgstr ""
+ "Project-Id-Version: FreeDV 3.0.0\n"
+-"Report-Msgid-Bugs-To: mooneer@gmail.com\n"
+-"POT-Creation-Date: 2026-11-27 23:12-0800\n"
++"Report-Msgid-Bugs-To: https://github.com/freedv/freedv-gui/issues\n"
++"POT-Creation-Date: 2026-12-07 20:36+0000\n"
+ "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+ "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+ "Language-Team: LANGUAGE <LL@li.org>\n"
+@@ -585,6 +586,26 @@ msgstr ""
+ msgid "Frequency entry in kHz"
+ msgstr ""
+ 
++#: src/gui/dialogs/dlg_options.cpp
++msgid ""
++"Center shows and takes frequencies as the center of the signal, 1.5kHz above "
++"the USB dial, including in FreeDV Reporter's Frequency column. Analog mode "
++"always shows the dial. Only the display changes: the radio, FreeDV Reporter, "
++"PSK Reporter and logs still use the dial frequency."
++msgstr ""
++
++#: src/gui/dialogs/dlg_options.cpp
++msgid "Show frequencies as:"
++msgstr ""
++
++#: src/gui/dialogs/dlg_options.cpp
++msgid "Dial"
++msgstr ""
++
++#: src/gui/dialogs/dlg_options.cpp
++msgid "Center"
++msgstr ""
++
+ #: src/gui/dialogs/dlg_options.cpp
+ msgid ""
+ "FreeDV is running: frequency/mode control changes reconnect to the radio "
+@@ -827,10 +848,19 @@ msgstr ""
+ msgid "Amplitude (pk): "
+ msgstr ""
+ 
++#: src/gui/dialogs/dlg_options.cpp
++msgid "Enter center frequency (MHz):"
++msgstr ""
++
++#: src/gui/dialogs/dlg_options.cpp
++msgid "Enter center frequency (kHz):"
++msgstr ""
++
+ #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+ msgid ""
+-"Reporting needs a callsign and a valid grid square/locator (e.g. FN31 or "
+-"FN31pr). Enter them, or turn off reporting, and try again."
++"Reporting needs a callsign FreeDV Reporter accepts (an amateur radio "
++"callsign, e.g. W1AW, 2E0ABC or 3DA0RU) and a valid grid square/locator (e.g. "
++"FN31 or FN31pr). Enter them, or turn off reporting, and try again."
+ msgstr ""
+ 
+ #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_options.h
+@@ -1095,6 +1125,11 @@ msgstr ""
+ msgid "callsign"
+ msgstr ""
+ 
++#: src/gui/dialogs/dlg_setup_wizard.cpp
++#, c-format
++msgid "callsign (%s is not an amateur radio callsign FreeDV Reporter accepts)"
++msgstr ""
++
+ #: src/gui/dialogs/dlg_setup_wizard.cpp
+ msgid "grid square"
+ msgstr ""
+@@ -1135,6 +1170,15 @@ msgstr ""
+ msgid "Setup Wizard"
+ msgstr ""
+ 
++#: src/gui/dialogs/freedv_reporter.cpp
++msgid "Ctr MHz"
++msgstr ""
++
++#. TRANSLATORS: Abbreviation of "Center" (centre frequency).
++#: src/gui/dialogs/freedv_reporter.cpp
++msgid "Ctr kHz"
++msgstr ""
++
+ #: src/gui/dialogs/freedv_reporter.cpp src/topFrame.cpp
+ msgid "Callsign"
+ msgstr ""
+@@ -1422,6 +1466,27 @@ msgstr ""
+ msgid "QSY request sent to %s"
+ msgstr ""
+ 
++#: src/gui/dialogs/freedv_reporter.cpp src/main.cpp src/ongui.cpp
++msgid "MHz"
++msgstr ""
++
++#: src/gui/dialogs/freedv_reporter.cpp src/main.cpp src/ongui.cpp
++msgid "kHz"
++msgstr ""
++
++#. TRANSLATORS: the first %s is a frequency with its units, e.g.
++#. 14.2345MHz; the second the radio's mode, e.g. USB or LSB.
++#: src/gui/dialogs/freedv_reporter.cpp src/ongui.cpp
++#, c-format
++msgid "%s %s dial"
++msgstr ""
++
++#. TRANSLATORS: %s is a frequency with its units, e.g. 14.2345MHz.
++#: src/gui/dialogs/freedv_reporter.cpp
++#, c-format
++msgid "%s dial"
++msgstr ""
++
+ #: src/gui/dialogs/freedv_reporter.cpp
+ msgid ">= (Greater or equal to)"
+ msgstr ""
+@@ -1569,6 +1634,13 @@ msgid_plural "%d seconds remaining"
+ msgstr[0] ""
+ msgstr[1] ""
+ 
++#: src/gui/util/CallsignEntry.h
++msgid ""
++"Not a callsign FreeDV Reporter accepts, so it will not be saved. An amateur "
++"radio callsign has a digit after its first one to three characters and ends "
++"in a letter (e.g. W1AW, 2E0ABC or 3DA0RU)."
++msgstr ""
++
+ #: src/gui/util/GridSquare.cpp
+ msgid "ENE"
+ msgstr ""
+@@ -1654,22 +1726,6 @@ msgid ""
+ "freedv.org."
+ msgstr ""
+ 
+-#: src/main.cpp src/ongui.cpp
+-msgid "Radio Freq. (kHz)"
+-msgstr ""
+-
+-#: src/main.cpp src/ongui.cpp
+-msgid "kHz"
+-msgstr ""
+-
+-#: src/main.cpp src/ongui.cpp src/topFrame.cpp
+-msgid "Radio Freq. (MHz)"
+-msgstr ""
+-
+-#: src/main.cpp src/ongui.cpp
+-msgid "MHz"
+-msgstr ""
+-
+ #: src/main.cpp src/ongui.cpp
+ msgid "Turn On"
+ msgstr ""
+@@ -1910,6 +1966,24 @@ msgstr ""
+ msgid "Low Sample Rate"
+ msgstr ""
+ 
++#: src/main.cpp
++#, c-format
++msgid ""
++"FreeDV Reporter refused to let \"%s\" report, so your station won't be "
++"reported. The other stations are still shown.\n"
++"\n"
++"FreeDV Reporter accepts amateur radio callsigns only (e.g. W1AW, 2E0ABC or "
++"3DA0RU). Correct the callsign in Settings->Edit Settings."
++msgstr ""
++
++#: src/main.cpp
++#, c-format
++msgid ""
++"\n"
++"\n"
++"The server said: %s"
++msgstr ""
++
+ #. TRANSLATORS: First %s is a callsign, second %s is a frequency and third %s is the sideband (USB or LSB).
+ #: src/main.cpp
+ #, c-format
+@@ -2096,6 +2170,22 @@ msgstr ""
+ msgid "&Delete %s%s from list"
+ msgstr ""
+ 
++#: src/ongui.cpp
++msgid "Center Freq. (MHz)"
++msgstr ""
++
++#: src/ongui.cpp
++msgid "Center Freq. (kHz)"
++msgstr ""
++
++#: src/ongui.cpp src/topFrame.cpp
++msgid "Radio Freq. (MHz)"
++msgstr ""
++
++#: src/ongui.cpp
++msgid "Radio Freq. (kHz)"
++msgstr ""
++
+ #: src/ongui.cpp
+ msgid "Export FreeDV Configuration"
+ msgstr ""
+diff --git a/po/lv.po b/po/lv.po
+index 7ca5e309d..e335edbeb 100644
+--- a/po/lv.po
++++ b/po/lv.po
+@@ -6,8 +6,8 @@
+ msgid ""
+ msgstr ""
+ "Project-Id-Version: freedv 3.0.0-dev1\n"
+-"Report-Msgid-Bugs-To: mooneer@gmail.com\n"
+-"POT-Creation-Date: 2026-11-27 23:12-0800\n"
++"Report-Msgid-Bugs-To: https://github.com/freedv/freedv-gui/issues\n"
++"POT-Creation-Date: 2026-12-07 20:36+0000\n"
+ "PO-Revision-Date: 2026-11-07 20:35+0200\n"
+ "Last-Translator: Rihards Priedītis <rprieditis@gmail.com>\n"
+ "Language-Team: Latvian <translation-team-lv@googlegroups.com>\n"
+@@ -16,7 +16,8 @@ msgstr ""
+ "Content-Type: text/plain; charset=UTF-8\n"
+ "Content-Transfer-Encoding: 8bit\n"
+ "X-Bugs: Report translation errors to the Language-Team address.\n"
+-"Plural-Forms: nplurals=3; plural=(n%10==0 || (n%100>=11 && n%100<=19) ? 0 : n%10==1 && n%100!=11 ? 1 : 2);\n"
++"Plural-Forms: nplurals=3; plural=(n%10==0 || (n%100>=11 && n%100<=19) ? 0 : "
++"n%10==1 && n%100!=11 ? 1 : 2);\n"
+ "X-Generator: Poedit 3.10\n"
+ 
+ #: src/gui/controls/MsgListPopup.cpp
+@@ -76,8 +77,12 @@ msgid "AGC"
+ msgstr "AGC"
+ 
+ #: src/gui/dialogs/dlg_filter.cpp
+-msgid "Automatic level control for microphone. Peak limiting stays on when this is off."
+-msgstr "Automātiska mikrofona līmeņa regulēšana. Maksimālā līmeņa ierobežošana paliek aktīva arī tad, ja šī funkcija ir izslēgta."
++msgid ""
++"Automatic level control for microphone. Peak limiting stays on when this is "
++"off."
++msgstr ""
++"Automātiska mikrofona līmeņa regulēšana. Maksimālā līmeņa ierobežošana "
++"paliek aktīva arī tad, ja šī funkcija ir izslēgta."
+ 
+ #: src/gui/dialogs/dlg_filter.cpp
+ msgid "Speaker Audio Post-Processing"
+@@ -88,8 +93,12 @@ msgid "BW Expander"
+ msgstr "BW paplašinātājs"
+ 
+ #: src/gui/dialogs/dlg_filter.cpp
+-msgid "Expands RADE RX audio to 24kHz. Requires speaker or headset capable of >16kHz sample rate."
+-msgstr "Paplašina RADE RX audio līdz 24 kHz. Nepieciešami skaļruņi vai austiņas ar >16 kHz iztveršanas frekvences atbalstu."
++msgid ""
++"Expands RADE RX audio to 24kHz. Requires speaker or headset capable of "
++">16kHz sample rate."
++msgstr ""
++"Paplašina RADE RX audio līdz 24 kHz. Nepieciešami skaļruņi vai austiņas ar "
++">16 kHz iztveršanas frekvences atbalstu."
+ 
+ #: src/gui/dialogs/dlg_filter.cpp
+ msgid "Enable"
+@@ -255,7 +264,9 @@ msgid "Left Channel Vox Tone"
+ msgstr "Kreisā kanāla VOX tonis"
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+-msgid "FreeDV is running: CAT and PTT port changes reconnect to the radio when applied."
++msgid ""
++"FreeDV is running: CAT and PTT port changes reconnect to the radio when "
++"applied."
+ msgstr ""
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+@@ -299,16 +310,22 @@ msgid "CAT via Data port"
+ msgstr "CAT caur datu portu"
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+-msgid "Always assert RTS on the Hamlib serial port (e.g. to power a radio interface)"
+-msgstr "Vienmēr aktivizēt RTS Hamlib seriālajā portā (piemēram, lai darbinātu radio saskarni)"
++msgid ""
++"Always assert RTS on the Hamlib serial port (e.g. to power a radio interface)"
++msgstr ""
++"Vienmēr aktivizēt RTS Hamlib seriālajā portā (piemēram, lai darbinātu radio "
++"saskarni)"
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+ msgid "Force RTS"
+ msgstr "Piespiest RTS"
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+-msgid "Always assert DTR on the Hamlib serial port (e.g. to power a radio interface)"
+-msgstr "Vienmēr aktivizēt DTR Hamlib seriālajā portā (piemēram, lai darbinātu radio saskarni)"
++msgid ""
++"Always assert DTR on the Hamlib serial port (e.g. to power a radio interface)"
++msgstr ""
++"Vienmēr aktivizēt DTR Hamlib seriālajā portā (piemēram, lai darbinātu radio "
++"saskarni)"
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+ msgid "Force DTR"
+@@ -423,8 +440,12 @@ msgid "Enable QSO Logging"
+ msgstr "Iespējot QSO reģistrēšanu"
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+-msgid "Enables QSO logging using the WSJT-X support in your preferred logging program."
+-msgstr "Iespējo QSO reģistrēšanu, izmantojot WSJT-X atbalstu jūsu izvēlētajā žurnāla programmā."
++msgid ""
++"Enables QSO logging using the WSJT-X support in your preferred logging "
++"program."
++msgstr ""
++"Iespējo QSO reģistrēšanu, izmantojot WSJT-X atbalstu jūsu izvēlētajā žurnāla "
++"programmā."
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+ msgid "IP Address:"
+@@ -439,8 +460,12 @@ msgid "Enable UDP Broadcast"
+ msgstr "Iespējot UDP apraidi"
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+-msgid "Broadcasts received callsign/frequency data as JSON UDP datagrams (e.g. to a multicast group or a local listener)."
+-msgstr "Pārraida uztvertos izsaukuma signāla un frekvences datus kā JSON UDP datagrammas (piemēram, multiraides grupai vai vietējam klausītājam)."
++msgid ""
++"Broadcasts received callsign/frequency data as JSON UDP datagrams (e.g. to a "
++"multicast group or a local listener)."
++msgstr ""
++"Pārraida uztvertos izsaukuma signāla un frekvences datus kā JSON UDP "
++"datagrammas (piemēram, multiraides grupai vai vietējam klausītājam)."
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+ msgid "Stations Heard Log File:"
+@@ -504,28 +529,44 @@ msgid "Momentary PTT (hold key to transmit)"
+ msgstr "Īslaicīgs PTT (turēt taustiņu, lai raidītu)"
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+-msgid "When enabled, you must hold the PTT button or key to keep transmitting. Releasing it returns to receive."
+-msgstr "Ja iespējots, jātur PTT poga vai taustiņš, lai turpinātu raidīt. To atlaižot, atgriežas uztveršanas režīmā."
++msgid ""
++"When enabled, you must hold the PTT button or key to keep transmitting. "
++"Releasing it returns to receive."
++msgstr ""
++"Ja iespējots, jātur PTT poga vai taustiņš, lai turpinātu raidīt. To "
++"atlaižot, atgriežas uztveršanas režīmā."
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+ msgid "TX/RX Delay (milliseconds): "
+ msgstr "TX/RX aizkave (milisekundēs): "
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+-msgid "The amount of time to wait between toggling PTT and stopping/starting TX audio in milliseconds."
+-msgstr "Laiks milisekundēs, ko nogaidīt starp PTT pārslēgšanu un TX audio apturēšanu/sākšanu."
++msgid ""
++"The amount of time to wait between toggling PTT and stopping/starting TX "
++"audio in milliseconds."
++msgstr ""
++"Laiks milisekundēs, ko nogaidīt starp PTT pārslēgšanu un TX audio apturēšanu/"
++"sākšanu."
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+ msgid "Enable Time-Out Timer (TOT):"
+ msgstr "Iespējot noildzes taimeri (TOT):"
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+-msgid "When enabled, FreeDV will automatically stop transmitting after the configured time period has elapsed."
+-msgstr "Ja iespējots, FreeDV automātiski pārtrauks raidīšanu pēc iestatītā laika perioda beigām."
++msgid ""
++"When enabled, FreeDV will automatically stop transmitting after the "
++"configured time period has elapsed."
++msgstr ""
++"Ja iespējots, FreeDV automātiski pārtrauks raidīšanu pēc iestatītā laika "
++"perioda beigām."
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+-msgid "The number of seconds FreeDV will transmit before automatically dropping back to receive."
+-msgstr "Sekunžu skaits, cik ilgi FreeDV raidīs, pirms automātiski pārslēgsies atpakaļ uz uztveršanu."
++msgid ""
++"The number of seconds FreeDV will transmit before automatically dropping "
++"back to receive."
++msgstr ""
++"Sekunžu skaits, cik ilgi FreeDV raidīs, pirms automātiski pārslēgsies "
++"atpakaļ uz uztveršanu."
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+ msgid "seconds"
+@@ -556,15 +597,46 @@ msgid "Save and restore the frequency on start and stop"
+ msgstr "Saglabāt un atjaunot frekvenci startējot un apturot"
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+-msgid "When checked, Start sets the radio to the frequency FreeDV last used, and Stop returns the radio to the frequency and mode it had before Start. When unchecked, FreeDV shows the radio's current frequency on Start and leaves the radio where it is on Stop."
+-msgstr "Ja atzīmēts, Start iestata radio uz frekvenci, ko FreeDV izmantoja pēdējoreiz, un Stop atgriež radio uz frekvenci un režīmu, kāds bija pirms Start. Ja nav atzīmēts, FreeDV startējot parāda radio pašreizējo frekvenci un apturot atstāj radio esošajā stāvoklī."
++msgid ""
++"When checked, Start sets the radio to the frequency FreeDV last used, and "
++"Stop returns the radio to the frequency and mode it had before Start. When "
++"unchecked, FreeDV shows the radio's current frequency on Start and leaves "
++"the radio where it is on Stop."
++msgstr ""
++"Ja atzīmēts, Start iestata radio uz frekvenci, ko FreeDV izmantoja "
++"pēdējoreiz, un Stop atgriež radio uz frekvenci un režīmu, kāds bija pirms "
++"Start. Ja nav atzīmēts, FreeDV startējot parāda radio pašreizējo frekvenci "
++"un apturot atstāj radio esošajā stāvoklī."
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+ msgid "Frequency entry in kHz"
+ msgstr "Frekvences ievade kHz"
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+-msgid "FreeDV is running: frequency/mode control changes reconnect to the radio when applied."
++msgid ""
++"Center shows and takes frequencies as the center of the signal, 1.5kHz above "
++"the USB dial, including in FreeDV Reporter's Frequency column. Analog mode "
++"always shows the dial. Only the display changes: the radio, FreeDV Reporter, "
++"PSK Reporter and logs still use the dial frequency."
++msgstr ""
++
++#: src/gui/dialogs/dlg_options.cpp
++msgid "Show frequencies as:"
++msgstr ""
++
++#: src/gui/dialogs/dlg_options.cpp
++msgid "Dial"
++msgstr ""
++
++#: src/gui/dialogs/dlg_options.cpp
++#, fuzzy
++msgid "Center"
++msgstr "C&entrēt RX"
++
++#: src/gui/dialogs/dlg_options.cpp
++msgid ""
++"FreeDV is running: frequency/mode control changes reconnect to the radio "
++"when applied."
+ msgstr ""
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+@@ -640,7 +712,9 @@ msgid "sample(s)"
+ msgstr "paraugu(-iem)"
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+-msgid "FreeDV is running: changes on this page briefly restart the audio when applied."
++msgid ""
++"FreeDV is running: changes on this page briefly restart the audio when "
++"applied."
+ msgstr ""
+ 
+ #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+@@ -704,16 +778,24 @@ msgid "Location to save raw recordings: "
+ msgstr "Neapstrādāto ierakstu saglabāšanas vieta: "
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+-msgid "Location which to save raw recordings started via the Record button in the main window."
+-msgstr "Vieta, kurā saglabāt neapstrādātos ierakstus, kas sākti, izmantojot galvenā loga pogu \"Ierakstīt\"."
++msgid ""
++"Location which to save raw recordings started via the Record button in the "
++"main window."
++msgstr ""
++"Vieta, kurā saglabāt neapstrādātos ierakstus, kas sākti, izmantojot galvenā "
++"loga pogu \"Ierakstīt\"."
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+ msgid "Location to save decoded recordings: "
+ msgstr "Dekodēto ierakstu saglabāšanas vieta: "
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+-msgid "Location which to save decoded recordings started via the Record button in the main window."
+-msgstr "Vieta, kurā saglabāt dekodētos ierakstus, kas sākti, izmantojot galvenā loga pogu \"Ierakstīt\"."
++msgid ""
++"Location which to save decoded recordings started via the Record button in "
++"the main window."
++msgstr ""
++"Vieta, kurā saglabāt dekodētos ierakstus, kas sākti, izmantojot galvenā loga "
++"pogu \"Ierakstīt\"."
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+ msgid "Modem Options"
+@@ -776,7 +858,9 @@ msgid "Enable Experimental Features"
+ msgstr "Iespējot eksperimentālās funkcijas"
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+-msgid "FreeDV is running: FIFO size and Verbose changes briefly restart the audio when applied."
++msgid ""
++"FreeDV is running: FIFO size and Verbose changes briefly restart the audio "
++"when applied."
+ msgstr ""
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+@@ -795,8 +879,21 @@ msgstr "Frekvence (Hz):"
+ msgid "Amplitude (pk): "
+ msgstr "Amplitūda (pk): "
+ 
++#: src/gui/dialogs/dlg_options.cpp
++#, fuzzy
++msgid "Enter center frequency (MHz):"
++msgstr "Ievadiet frekvenci (MHz):"
++
++#: src/gui/dialogs/dlg_options.cpp
++#, fuzzy
++msgid "Enter center frequency (kHz):"
++msgstr "Ievadiet frekvenci (kHz):"
++
+ #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+-msgid "Reporting needs a callsign and a valid grid square/locator (e.g. FN31 or FN31pr). Enter them, or turn off reporting, and try again."
++msgid ""
++"Reporting needs a callsign FreeDV Reporter accepts (an amateur radio "
++"callsign, e.g. W1AW, 2E0ABC or 3DA0RU) and a valid grid square/locator (e.g. "
++"FN31 or FN31pr). Enter them, or turn off reporting, and try again."
+ msgstr ""
+ 
+ #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_options.h
+@@ -834,8 +931,12 @@ msgid "Cancel"
+ msgstr "Atcelt"
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+-msgid "Testing of tone based PTT not supported; try PTT after pressing Start on main window"
+-msgstr "Uz toni balstīta PTT testēšana netiek atbalstīta; izmēģiniet PTT pēc pogas \"Sākt\" nospiešanas galvenajā logā"
++msgid ""
++"Testing of tone based PTT not supported; try PTT after pressing Start on "
++"main window"
++msgstr ""
++"Uz toni balstīta PTT testēšana netiek atbalstīta; izmēģiniet PTT pēc pogas "
++"\"Sākt\" nospiešanas galvenajā logā"
+ 
+ #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/log_entry.cpp src/main.cpp
+ #: src/ongui.cpp src/util.cpp
+@@ -845,20 +946,33 @@ msgstr "Kļūda"
+ #. TRANSLATORS: %s is the error message returned by Hamlib.
+ #: src/gui/dialogs/dlg_options.cpp
+ #, c-format
+-msgid "Couldn't connect to Radio with Hamlib (%s). Make sure the Hamlib serial Device, Rate, and Params match your radio"
+-msgstr "Neizdevās izveidot savienojumu ar radio, izmantojot Hamlib (%s). Pārliecinieties, vai Hamlib seriālā ierīce, ātrums un parametri atbilst jūsu radio"
++msgid ""
++"Couldn't connect to Radio with Hamlib (%s). Make sure the Hamlib serial "
++"Device, Rate, and Params match your radio"
++msgstr ""
++"Neizdevās izveidot savienojumu ar radio, izmantojot Hamlib (%s). "
++"Pārliecinieties, vai Hamlib seriālā ierīce, ātrums un parametri atbilst jūsu "
++"radio"
+ 
+ #. TRANSLATORS: The first %s is the serial port and the second is the error message returned by the operating system.
+ #: src/gui/dialogs/dlg_options.cpp
+ #, c-format
+-msgid "Couldn't open serial port %s (%s). This is likely due to not having permission to access the chosen port."
+-msgstr "Neizdevās atvērt seriālo portu %s (%s). Visticamāk, nav tiesību piekļūt izvēlētajam portam."
++msgid ""
++"Couldn't open serial port %s (%s). This is likely due to not having "
++"permission to access the chosen port."
++msgstr ""
++"Neizdevās atvērt seriālo portu %s (%s). Visticamāk, nav tiesību piekļūt "
++"izvēlētajam portam."
+ 
+ #. TRANSLATORS: %s is the error message returned by OmniRig.
+ #: src/gui/dialogs/dlg_options.cpp
+ #, c-format
+-msgid "Couldn't connect to Radio with OmniRig (%s). Make sure the rig ID and OmniRig configuration is correct."
+-msgstr "Neizdevās izveidot savienojumu ar radio, izmantojot OmniRig (%s). Pārliecinieties, vai radio ID un OmniRig konfigurācija ir pareiza."
++msgid ""
++"Couldn't connect to Radio with OmniRig (%s). Make sure the rig ID and "
++"OmniRig configuration is correct."
++msgstr ""
++"Neizdevās izveidot savienojumu ar radio, izmantojot OmniRig (%s). "
++"Pārliecinieties, vai radio ID un OmniRig konfigurācija ir pareiza."
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+ msgid "Device"
+@@ -1061,6 +1175,11 @@ msgstr "raiduztvērēja vadība (FreeDV neatbalsta %s)"
+ msgid "callsign"
+ msgstr "izsaukuma signāls"
+ 
++#: src/gui/dialogs/dlg_setup_wizard.cpp
++#, c-format
++msgid "callsign (%s is not an amateur radio callsign FreeDV Reporter accepts)"
++msgstr ""
++
+ #: src/gui/dialogs/dlg_setup_wizard.cpp
+ msgid "grid square"
+ msgstr "režģa kvadrāts"
+@@ -1102,6 +1221,15 @@ msgstr "Pārskatiet katru lapu, pirms noklikšķināt uz „Pabeigt”."
+ msgid "Setup Wizard"
+ msgstr "Iestatīšanas &vednis..."
+ 
++#: src/gui/dialogs/freedv_reporter.cpp
++msgid "Ctr MHz"
++msgstr ""
++
++#. TRANSLATORS: Abbreviation of "Center" (centre frequency).
++#: src/gui/dialogs/freedv_reporter.cpp
++msgid "Ctr kHz"
++msgstr ""
++
+ #: src/gui/dialogs/freedv_reporter.cpp src/topFrame.cpp
+ msgid "Callsign"
+ msgstr "Izsaukuma signāls"
+@@ -1236,8 +1364,11 @@ msgid "Track:"
+ msgstr "Sekot:"
+ 
+ #: src/gui/dialogs/freedv_reporter.cpp
+-msgid "Filters FreeDV Reporter list based on radio's current frequency or band."
+-msgstr "Filtrē FreeDV Reporter sarakstu, pamatojoties uz radio pašreizējo frekvenci vai joslu."
++msgid ""
++"Filters FreeDV Reporter list based on radio's current frequency or band."
++msgstr ""
++"Filtrē FreeDV Reporter sarakstu, pamatojoties uz radio pašreizējo frekvenci "
++"vai joslu."
+ 
+ #: src/gui/dialogs/freedv_reporter.cpp
+ msgid "band"
+@@ -1261,15 +1392,20 @@ msgstr "Sūtīt"
+ 
+ #: src/gui/dialogs/freedv_reporter.cpp
+ msgid "Sends message to FreeDV Reporter. Right-click for additional options."
+-msgstr "Nosūta ziņojumu uz FreeDV Reporter. Noklikšķiniet ar peles labo pogu, lai skatītu papildu opcijas."
++msgstr ""
++"Nosūta ziņojumu uz FreeDV Reporter. Noklikšķiniet ar peles labo pogu, lai "
++"skatītu papildu opcijas."
+ 
+ #: src/gui/dialogs/freedv_reporter.cpp
+ msgid "Clear"
+ msgstr "Notīrīt"
+ 
+ #: src/gui/dialogs/freedv_reporter.cpp
+-msgid "Clears message from FreeDV Reporter. Right-click for additional options."
+-msgstr "Notīra ziņojumu no FreeDV Reporter. Noklikšķiniet ar peles labo pogu, lai skatītu papildu opcijas."
++msgid ""
++"Clears message from FreeDV Reporter. Right-click for additional options."
++msgstr ""
++"Notīra ziņojumu no FreeDV Reporter. Noklikšķiniet ar peles labo pogu, lai "
++"skatītu papildu opcijas."
+ 
+ #: src/gui/dialogs/freedv_reporter.cpp
+ msgid "Show"
+@@ -1387,6 +1523,27 @@ msgstr "Maksimālais dīkstāves laiks"
+ msgid "QSY request sent to %s"
+ msgstr "QSY pieprasījums nosūtīts uz %s"
+ 
++#: src/gui/dialogs/freedv_reporter.cpp src/main.cpp src/ongui.cpp
++msgid "MHz"
++msgstr "MHz"
++
++#: src/gui/dialogs/freedv_reporter.cpp src/main.cpp src/ongui.cpp
++msgid "kHz"
++msgstr "kHz"
++
++#. TRANSLATORS: the first %s is a frequency with its units, e.g.
++#. 14.2345MHz; the second the radio's mode, e.g. USB or LSB.
++#: src/gui/dialogs/freedv_reporter.cpp src/ongui.cpp
++#, c-format
++msgid "%s %s dial"
++msgstr ""
++
++#. TRANSLATORS: %s is a frequency with its units, e.g. 14.2345MHz.
++#: src/gui/dialogs/freedv_reporter.cpp
++#, c-format
++msgid "%s dial"
++msgstr ""
++
+ #: src/gui/dialogs/freedv_reporter.cpp
+ msgid ">= (Greater or equal to)"
+ msgstr ">= (Lielāks vai vienāds ar)"
+@@ -1535,6 +1692,13 @@ msgstr[0] "%d sekunžu atlicis"
+ msgstr[1] "%d sekunde atlikusi"
+ msgstr[2] "%d sekundes atlikušas"
+ 
++#: src/gui/util/CallsignEntry.h
++msgid ""
++"Not a callsign FreeDV Reporter accepts, so it will not be saved. An amateur "
++"radio callsign has a digit after its first one to three characters and ends "
++"in a letter (e.g. W1AW, 2E0ABC or 3DA0RU)."
++msgstr ""
++
+ #: src/gui/util/GridSquare.cpp
+ msgid "ENE"
+ msgstr "AZA"
+@@ -1600,7 +1764,10 @@ msgid "WNW"
+ msgstr "RZR"
+ 
+ #: src/gui/util/GridSquareEntry.h
+-msgid "Not a valid grid square/locator, so it will not be saved. A locator is two letters A-R, optionally followed by two digits, two letters A-X and two more digits (e.g. FN31 or FN31pr)."
++msgid ""
++"Not a valid grid square/locator, so it will not be saved. A locator is two "
++"letters A-R, optionally followed by two digits, two letters A-X and two more "
++"digits (e.g. FN31 or FN31pr)."
+ msgstr ""
+ 
+ #: src/main.cpp
+@@ -1612,24 +1779,12 @@ msgid "Application Expired"
+ msgstr "Lietojumprogrammas derīguma termiņš beidzies"
+ 
+ #: src/main.cpp
+-msgid "This version of FreeDV has expired. Please download a new version from freedv.org."
+-msgstr "Šīs FreeDV versijas derīguma termiņš ir beidzies. Lūdzu, lejupielādējiet jaunu versiju no freedv.org."
+-
+-#: src/main.cpp src/ongui.cpp
+-msgid "Radio Freq. (kHz)"
+-msgstr "Radio frekvence (kHz)"
+-
+-#: src/main.cpp src/ongui.cpp
+-msgid "kHz"
+-msgstr "kHz"
+-
+-#: src/main.cpp src/ongui.cpp src/topFrame.cpp
+-msgid "Radio Freq. (MHz)"
+-msgstr "Radio frekvence (MHz)"
+-
+-#: src/main.cpp src/ongui.cpp
+-msgid "MHz"
+-msgstr "MHz"
++msgid ""
++"This version of FreeDV has expired. Please download a new version from "
++"freedv.org."
++msgstr ""
++"Šīs FreeDV versijas derīguma termiņš ir beidzies. Lūdzu, lejupielādējiet "
++"jaunu versiju no freedv.org."
+ 
+ #: src/main.cpp src/ongui.cpp
+ msgid "Turn On"
+@@ -1642,7 +1797,9 @@ msgstr "Izslēgt"
+ #: src/main.cpp src/voicekeyer.cpp
+ #, c-format
+ msgid "Toggle Voice Keyer using file %s. Right-click for additional options."
+-msgstr "Pārslēgt balss manipulatoru, izmantojot failu %s. Noklikšķiniet ar peles labo pogu, lai skatītu papildu opcijas."
++msgstr ""
++"Pārslēgt balss manipulatoru, izmantojot failu %s. Noklikšķiniet ar peles "
++"labo pogu, lai skatītu papildu opcijas."
+ 
+ #. TRANSLATORS: %s is the name of the FreeDV mode (e.g. RADEV2, 700D).
+ #: src/main.cpp src/topFrame.cpp
+@@ -1777,12 +1934,17 @@ msgid "Adjust Monitor Volume..."
+ msgstr "Noregulēt monitora skaļumu..."
+ 
+ #: src/main.cpp
+-msgid "Microphone permissions must be granted to FreeDV for it to function properly."
++msgid ""
++"Microphone permissions must be granted to FreeDV for it to function properly."
+ msgstr "FreeDV ir jāpiešķir mikrofona atļaujas, lai tas darbotos pareizi."
+ 
+ #: src/main.cpp
+-msgid "Reporting requires a valid callsign and grid square in Tools->Settings. Reporting will be disabled."
+-msgstr "Ziņošanai nepieciešams derīgs izsaukuma signāls un režģa kvadrāts sadaļā Rīki->Iestatījumi. Ziņošana tiks atspējota."
++msgid ""
++"Reporting requires a valid callsign and grid square in Tools->Settings. "
++"Reporting will be disabled."
++msgstr ""
++"Ziņošanai nepieciešams derīgs izsaukuma signāls un režģa kvadrāts sadaļā "
++"Rīki->Iestatījumi. Ziņošana tiks atspējota."
+ 
+ #: src/main.cpp src/topFrame.cpp
+ msgid "&Start Modem"
+@@ -1794,27 +1956,45 @@ msgstr "A&pturēt modemu"
+ 
+ #: src/main.cpp
+ msgid "No Sound Cards configured, use Tools->Settings to configure"
+-msgstr "Nav konfigurētas skaņas kartes, izmantojiet Rīki->Iestatījumi, lai konfigurētu"
++msgstr ""
++"Nav konfigurētas skaņas kartes, izmantojiet Rīki->Iestatījumi, lai "
++"konfigurētu"
+ 
+ #: src/main.cpp
+ #, c-format
+-msgid "Could not find RX input sound device '%s'. Please check settings and try again."
+-msgstr "Neizdevās atrast RX ievades skaņas ierīci '%s'. Lūdzu, pārbaudiet iestatījumus un mēģiniet vēlreiz."
++msgid ""
++"Could not find RX input sound device '%s'. Please check settings and try "
++"again."
++msgstr ""
++"Neizdevās atrast RX ievades skaņas ierīci '%s'. Lūdzu, pārbaudiet "
++"iestatījumus un mēģiniet vēlreiz."
+ 
+ #: src/main.cpp
+ #, c-format
+-msgid "Could not find RX output sound device '%s'. Please check settings and try again."
+-msgstr "Neizdevās atrast RX izvades skaņas ierīci '%s'. Lūdzu, pārbaudiet iestatījumus un mēģiniet vēlreiz."
++msgid ""
++"Could not find RX output sound device '%s'. Please check settings and try "
++"again."
++msgstr ""
++"Neizdevās atrast RX izvades skaņas ierīci '%s'. Lūdzu, pārbaudiet "
++"iestatījumus un mēģiniet vēlreiz."
+ 
+ #: src/main.cpp
+ #, c-format
+-msgid "Could not find TX input sound device '%s'. Please check settings and try again."
+-msgstr "Neizdevās atrast TX ievades skaņas ierīci '%s'. Lūdzu, pārbaudiet iestatījumus un mēģiniet vēlreiz."
++msgid ""
++"Could not find TX input sound device '%s'. Please check settings and try "
++"again."
++msgstr ""
++"Neizdevās atrast TX ievades skaņas ierīci '%s'. Lūdzu, pārbaudiet "
++"iestatījumus un mēģiniet vēlreiz."
+ 
+ #: src/main.cpp
+ #, c-format
+-msgid "Could not find TX output sound device '%s'. Please check settings and try again."
+-msgstr "Neizdevās atrast TX izvades skaņas ierīci '%s'. Lūdzu, pārbaudiet iestatījumus un mēģiniet vēlreiz."
++msgid ""
++"Could not find TX output sound device '%s'. Please check settings and try "
++"again."
++msgstr ""
++"Neizdevās atrast TX izvades skaņas ierīci '%s'. Lūdzu, pārbaudiet "
++"iestatījumus un mēģiniet vēlreiz."
+ 
+ #: src/main.cpp
+ #, c-format
+@@ -1823,8 +2003,15 @@ msgstr "Inicializējot audio dzinēju, radās kļūda: %s."
+ 
+ #: src/main.cpp
+ #, c-format
+-msgid "Your %s device cannot be found and may have been removed from your system. Please reattach this device, close this message box and retry. If this fails, go to Tools->Settings to check your settings."
+-msgstr "Jūsu %s ierīce nav atrasta un, iespējams, ir atvienota no sistēmas. Lūdzu, pievienojiet šo ierīci no jauna, aizveriet šo paziņojumu un mēģiniet vēlreiz. Ja tas neizdodas, dodieties uz Rīki->Iestatījumi, lai pārbaudītu iestatījumus."
++msgid ""
++"Your %s device cannot be found and may have been removed from your system. "
++"Please reattach this device, close this message box and retry. If this "
++"fails, go to Tools->Settings to check your settings."
++msgstr ""
++"Jūsu %s ierīce nav atrasta un, iespējams, ir atvienota no sistēmas. Lūdzu, "
++"pievienojiet šo ierīci no jauna, aizveriet šo paziņojumu un mēģiniet "
++"vēlreiz. Ja tas neizdodas, dodieties uz Rīki->Iestatījumi, lai pārbaudītu "
++"iestatījumus."
+ 
+ #: src/main.cpp
+ msgid "Sound Device Not Found"
+@@ -1832,8 +2019,13 @@ msgstr "Skaņas ierīce nav atrasta"
+ 
+ #: src/main.cpp
+ #, c-format
+-msgid "Your %s device is set to use a sample rate of %d, which is less than the minimum of %d. Please go to Tools->Settings to check your settings."
+-msgstr "Jūsu %s ierīcei ir iestatīta iztveršanas frekvence %d, kas ir mazāka par minimālo %d. Lūdzu, dodieties uz Rīki->Iestatījumi, lai pārbaudītu iestatījumus."
++msgid ""
++"Your %s device is set to use a sample rate of %d, which is less than the "
++"minimum of %d. Please go to Tools->Settings to check your settings."
++msgstr ""
++"Jūsu %s ierīcei ir iestatīta iztveršanas frekvence %d, kas ir mazāka par "
++"minimālo %d. Lūdzu, dodieties uz Rīki->Iestatījumi, lai pārbaudītu "
++"iestatījumus."
+ 
+ #: src/main.cpp src/voicekeyer.cpp
+ msgid "Sample Rate Too Low"
+@@ -1842,20 +2034,44 @@ msgstr "Pārāk zema iztveršanas frekvence"
+ #: src/main.cpp
+ #, c-format
+ msgid ""
+-"The following microphone/speaker devices are set to a sample rate below the recommended minimum of %d Hz:\n"
++"The following microphone/speaker devices are set to a sample rate below the "
++"recommended minimum of %d Hz:\n"
+ "%s\n"
+ "\n"
+-"FreeDV will still work, but speech will sound muffled to you or to other stations, depending on which device it is. If your device supports a sample rate higher than 16 kHz, consider enabling it."
++"FreeDV will still work, but speech will sound muffled to you or to other "
++"stations, depending on which device it is. If your device supports a sample "
++"rate higher than 16 kHz, consider enabling it."
+ msgstr ""
+-"Šīm mikrofona/skaļruņa ierīcēm ir iestatīta iztveršanas frekvence, kas ir zemāka par ieteicamo minimālo %d Hz:\n"
++"Šīm mikrofona/skaļruņa ierīcēm ir iestatīta iztveršanas frekvence, kas ir "
++"zemāka par ieteicamo minimālo %d Hz:\n"
+ "%s\n"
+ "\n"
+-"FreeDV joprojām darbosies, bet runa jums vai citām stacijām skanēs neskaidri atkarībā no tā, kura ierīce tā ir. Ja jūsu ierīce atbalsta iztveršanas frekvenci, kas ir lielāka par 16 kHz, apsveriet iespēju to iespējot."
++"FreeDV joprojām darbosies, bet runa jums vai citām stacijām skanēs neskaidri "
++"atkarībā no tā, kura ierīce tā ir. Ja jūsu ierīce atbalsta iztveršanas "
++"frekvenci, kas ir lielāka par 16 kHz, apsveriet iespēju to iespējot."
+ 
+ #: src/main.cpp
+ msgid "Low Sample Rate"
+ msgstr "Zema iztveršanas frekvence"
+ 
++#: src/main.cpp
++#, c-format
++msgid ""
++"FreeDV Reporter refused to let \"%s\" report, so your station won't be "
++"reported. The other stations are still shown.\n"
++"\n"
++"FreeDV Reporter accepts amateur radio callsigns only (e.g. W1AW, 2E0ABC or "
++"3DA0RU). Correct the callsign in Settings->Edit Settings."
++msgstr ""
++
++#: src/main.cpp
++#, c-format
++msgid ""
++"\n"
++"\n"
++"The server said: %s"
++msgstr ""
++
+ #. TRANSLATORS: First %s is a callsign, second %s is a frequency and third %s is the sideband (USB or LSB).
+ #: src/main.cpp
+ #, fuzzy, c-format
+@@ -1906,7 +2122,8 @@ msgid ""
+ "\n"
+ "GNU Public License V2.1\n"
+ "\n"
+-"Created by David Witten KD0EAG and David Rowe VK5DGR (2012).  Currently maintained by Mooneer Salem K6AQ and David Rowe VK5DGR.\n"
++"Created by David Witten KD0EAG and David Rowe VK5DGR (2012).  Currently "
++"maintained by Mooneer Salem K6AQ and David Rowe VK5DGR.\n"
+ "\n"
+ "freedv-gui version: %s\n"
+ "freedv-gui git hash: %s\n"
+@@ -1918,7 +2135,8 @@ msgstr ""
+ "\n"
+ "GNU Public License V2.1\n"
+ "\n"
+-"Izveidojuši David Witten KD0EAG un David Rowe VK5DGR (2012).  Pašlaik uztur Mooneer Salem K6AQ un David Rowe VK5DGR.\n"
++"Izveidojuši David Witten KD0EAG un David Rowe VK5DGR (2012).  Pašlaik uztur "
++"Mooneer Salem K6AQ un David Rowe VK5DGR.\n"
+ "\n"
+ "freedv-gui versija: %s\n"
+ "freedv-gui git hash: %s\n"
+@@ -1934,8 +2152,14 @@ msgid "unk"
+ msgstr "nezināms"
+ 
+ #: src/ongui.cpp
+-msgid "The radio's model is empty. This is likely due to changes in Hamlib between FreeDV releases. Please click Stop Modem, double-check your CAT settings and push Start Modem again."
+-msgstr "Radio modelis nav norādīts. Tas, visticamāk, ir saistīts ar izmaiņām Hamlib starp FreeDV laidieniem. Lūdzu, noklikšķiniet uz \"Apturēt modemu\", vēlreiz pārbaudiet CAT iestatījumus un vēlreiz nospiediet \"Palaist modemu\"."
++msgid ""
++"The radio's model is empty. This is likely due to changes in Hamlib between "
++"FreeDV releases. Please click Stop Modem, double-check your CAT settings and "
++"push Start Modem again."
++msgstr ""
++"Radio modelis nav norādīts. Tas, visticamāk, ir saistīts ar izmaiņām Hamlib "
++"starp FreeDV laidieniem. Lūdzu, noklikšķiniet uz \"Apturēt modemu\", vēlreiz "
++"pārbaudiet CAT iestatījumus un vēlreiz nospiediet \"Palaist modemu\"."
+ 
+ #. TRANSLATORS: %s is the error message returned by Hamlib.
+ #: src/ongui.cpp
+@@ -2049,6 +2273,24 @@ msgstr "Ie&līmēt"
+ msgid "&Delete %s%s from list"
+ msgstr "&Dzēst %s%s no saraksta"
+ 
++#: src/ongui.cpp
++#, fuzzy
++msgid "Center Freq. (MHz)"
++msgstr "Ievadiet frekvenci (MHz):"
++
++#: src/ongui.cpp
++#, fuzzy
++msgid "Center Freq. (kHz)"
++msgstr "Ievadiet frekvenci (kHz):"
++
++#: src/ongui.cpp src/topFrame.cpp
++msgid "Radio Freq. (MHz)"
++msgstr "Radio frekvence (MHz)"
++
++#: src/ongui.cpp
++msgid "Radio Freq. (kHz)"
++msgstr "Radio frekvence (kHz)"
++
+ #: src/ongui.cpp
+ msgid "Export FreeDV Configuration"
+ msgstr "Eksportēt FreeDV konfigurāciju"
+@@ -2288,8 +2530,13 @@ msgid "Level"
+ msgstr "Līmenis"
+ 
+ #: src/topFrame.cpp
+-msgid "RX: Peak level of radio's audio output, TX: Peak level of microphone audio from the sound card (before noise reduction/AGC/level settings)."
+-msgstr "RX: radio audio izvades maksimālais līmenis, TX: mikrofona audio maksimālais līmenis no skaņas kartes (pirms trokšņu mazināšanas/AGC/līmeņa iestatījumiem)."
++msgid ""
++"RX: Peak level of radio's audio output, TX: Peak level of microphone audio "
++"from the sound card (before noise reduction/AGC/level settings)."
++msgstr ""
++"RX: radio audio izvades maksimālais līmenis, TX: mikrofona audio maksimālais "
++"līmenis no skaņas kartes (pirms trokšņu mazināšanas/AGC/līmeņa "
++"iestatījumiem)."
+ 
+ #: src/topFrame.cpp
+ msgid "Sync"
+@@ -2328,8 +2575,12 @@ msgid "FDV Reporting"
+ msgstr "FDV ziņošana"
+ 
+ #: src/topFrame.cpp
+-msgid "Quick ON/OFF for FreeDV Reporting, when enabled in Tools->Settings->Reporting."
+-msgstr "Ātra FreeDV ziņošanas ieslēgšana/izslēgšana, ja tā iespējota sadaļā Rīki->Iestatījumi->Ziņošana."
++msgid ""
++"Quick ON/OFF for FreeDV Reporting, when enabled in Tools->Settings-"
++">Reporting."
++msgstr ""
++"Ātra FreeDV ziņošanas ieslēgšana/izslēgšana, ja tā iespējota sadaļā Rīki-"
++">Iestatījumi->Ziņošana."
+ 
+ #: src/topFrame.cpp
+ msgid "Stats"
+@@ -2409,11 +2660,16 @@ msgstr "Sākt balss &manipulatoru"
+ 
+ #: src/topFrame.cpp
+ msgid "Toggle Voice Keyer. Right-click for additional options."
+-msgstr "Pārslēgt balss manipulatoru. Noklikšķiniet ar peles labo pogu, lai skatītu papildu opcijas."
++msgstr ""
++"Pārslēgt balss manipulatoru. Noklikšķiniet ar peles labo pogu, lai skatītu "
++"papildu opcijas."
+ 
+ #: src/topFrame.cpp
+-msgid "Switch between Receive and Transmit. Right-click for additional options."
+-msgstr "Pārslēgt starp uztveršanu un raidīšanu. Noklikšķiniet ar peles labo pogu, lai skatītu papildu opcijas."
++msgid ""
++"Switch between Receive and Transmit. Right-click for additional options."
++msgstr ""
++"Pārslēgt starp uztveršanu un raidīšanu. Noklikšķiniet ar peles labo pogu, "
++"lai skatītu papildu opcijas."
+ 
+ #: src/topFrame.h
+ msgid "FreeDV "
+@@ -2429,8 +2685,15 @@ msgid "Please ensure that no other applications are accessing the port."
+ msgstr "Lūdzu, pārliecinieties, vai neviena cita lietotne neizmanto šo portu."
+ 
+ #: src/util.cpp
+-msgid "Please ensure that you have permission to access the port. Adding yourself to the 'dialout' group (and logging out/back in) along with reattaching your radio to your PC will typically ensure this."
+-msgstr "Lūdzu, pārliecinieties, vai jums ir tiesības piekļūt šim portam. To parasti var nodrošināt, pievienojot savu kontu grupai 'dialout' (un izrakstoties no sistēmas un piesakoties no jauna), kā arī atkārtoti pievienojot radio datoram."
++msgid ""
++"Please ensure that you have permission to access the port. Adding yourself "
++"to the 'dialout' group (and logging out/back in) along with reattaching your "
++"radio to your PC will typically ensure this."
++msgstr ""
++"Lūdzu, pārliecinieties, vai jums ir tiesības piekļūt šim portam. To parasti "
++"var nodrošināt, pievienojot savu kontu grupai 'dialout' (un izrakstoties no "
++"sistēmas un piesakoties no jauna), kā arī atkārtoti pievienojot radio "
++"datoram."
+ 
+ #: src/util.cpp
+ msgid "Please ensure that you have permission to access the port."
+@@ -2479,12 +2742,22 @@ msgid "Couldn't open: %s"
+ msgstr "Neizdevās atvērt: %s"
+ 
+ #: src/voicekeyer.cpp
+-msgid "The selected voice keyer file does not have a high enough sample rate to guarantee acceptable audio quality. Please ensure that your file's sample rate is 16 kHz or greater."
+-msgstr "Atlasītajam balss manipulatora failam nav pietiekami augsta iztveršanas frekvence, lai garantētu pieņemamu audio kvalitāti. Lūdzu, pārliecinieties, ka faila iztveršanas frekvence ir vismaz 16 kHz."
++msgid ""
++"The selected voice keyer file does not have a high enough sample rate to "
++"guarantee acceptable audio quality. Please ensure that your file's sample "
++"rate is 16 kHz or greater."
++msgstr ""
++"Atlasītajam balss manipulatora failam nav pietiekami augsta iztveršanas "
++"frekvence, lai garantētu pieņemamu audio kvalitāti. Lūdzu, pārliecinieties, "
++"ka faila iztveršanas frekvence ir vismaz 16 kHz."
+ 
+ #: src/voicekeyer.cpp
+-msgid "The selected voice keyer file must only contain a single channel. Please use an audio editor to convert the file to a mono file."
+-msgstr "Atlasītajā balss manipulatora failā drīkst būt tikai viens kanāls. Lūdzu, izmantojiet audio redaktoru, lai pārveidotu failu par mono failu."
++msgid ""
++"The selected voice keyer file must only contain a single channel. Please use "
++"an audio editor to convert the file to a mono file."
++msgstr ""
++"Atlasītajā balss manipulatora failā drīkst būt tikai viens kanāls. Lūdzu, "
++"izmantojiet audio redaktoru, lai pārveidotu failu par mono failu."
+ 
+ #: src/voicekeyer.cpp
+ msgid "Too Many Channels"
+diff --git a/po/pt_BR.po b/po/pt_BR.po
+index 44155ecd5..9159ebbb5 100644
+--- a/po/pt_BR.po
++++ b/po/pt_BR.po
+@@ -8,10 +8,11 @@ msgid ""
+ msgstr ""
+ "Project-Id-Version: FreeDV 3.0.0\n"
+ "Report-Msgid-Bugs-To: https://github.com/freedv/freedv-gui/issues\n"
+-"POT-Creation-Date: 2026-11-27 23:12-0800\n"
++"POT-Creation-Date: 2026-12-07 20:36+0000\n"
+ "PO-Revision-Date: 2026-10-06 14:00+ZONE\n"
+ "Last-Translator: manotroll <manotroll@gmail.com>\n"
+-"Language-Team: Brazilian Portuguese <ldpbr-translation@lists.sourceforge.net>\n"
++"Language-Team: Brazilian Portuguese <ldpbr-"
++"translation@lists.sourceforge.net>\n"
+ "Language: pt_BR\n"
+ "MIME-Version: 1.0\n"
+ "Content-Type: text/plain; charset=UTF-8\n"
+@@ -608,6 +609,27 @@ msgstr ""
+ msgid "Frequency entry in kHz"
+ msgstr "Entrada de frequência em kHz"
+ 
++#: src/gui/dialogs/dlg_options.cpp
++msgid ""
++"Center shows and takes frequencies as the center of the signal, 1.5kHz above "
++"the USB dial, including in FreeDV Reporter's Frequency column. Analog mode "
++"always shows the dial. Only the display changes: the radio, FreeDV Reporter, "
++"PSK Reporter and logs still use the dial frequency."
++msgstr ""
++
++#: src/gui/dialogs/dlg_options.cpp
++msgid "Show frequencies as:"
++msgstr ""
++
++#: src/gui/dialogs/dlg_options.cpp
++msgid "Dial"
++msgstr ""
++
++#: src/gui/dialogs/dlg_options.cpp
++#, fuzzy
++msgid "Center"
++msgstr "Centralizar RX"
++
+ #: src/gui/dialogs/dlg_options.cpp
+ msgid ""
+ "FreeDV is running: frequency/mode control changes reconnect to the radio "
+@@ -854,10 +876,21 @@ msgstr "Freq (Hz):"
+ msgid "Amplitude (pk): "
+ msgstr "Amplitude (pk):"
+ 
++#: src/gui/dialogs/dlg_options.cpp
++#, fuzzy
++msgid "Enter center frequency (MHz):"
++msgstr "Insira a frequência (MHz):"
++
++#: src/gui/dialogs/dlg_options.cpp
++#, fuzzy
++msgid "Enter center frequency (kHz):"
++msgstr "Insira a frequência (kHz):"
++
+ #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+ msgid ""
+-"Reporting needs a callsign and a valid grid square/locator (e.g. FN31 or "
+-"FN31pr). Enter them, or turn off reporting, and try again."
++"Reporting needs a callsign FreeDV Reporter accepts (an amateur radio "
++"callsign, e.g. W1AW, 2E0ABC or 3DA0RU) and a valid grid square/locator (e.g. "
++"FN31 or FN31pr). Enter them, or turn off reporting, and try again."
+ msgstr ""
+ 
+ #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_options.h
+@@ -1144,6 +1177,11 @@ msgstr "Controle de equipamento (%s não é suportado pelo FreeDV)"
+ msgid "callsign"
+ msgstr "indicativo de chamada"
+ 
++#: src/gui/dialogs/dlg_setup_wizard.cpp
++#, c-format
++msgid "callsign (%s is not an amateur radio callsign FreeDV Reporter accepts)"
++msgstr ""
++
+ #: src/gui/dialogs/dlg_setup_wizard.cpp
+ msgid "grid square"
+ msgstr "Quadrado da grade"
+@@ -1185,6 +1223,15 @@ msgstr "Revise cada página antes de clicar em Concluir."
+ msgid "Setup Wizard"
+ msgstr "Assistente de Configuração..."
+ 
++#: src/gui/dialogs/freedv_reporter.cpp
++msgid "Ctr MHz"
++msgstr ""
++
++#. TRANSLATORS: Abbreviation of "Center" (centre frequency).
++#: src/gui/dialogs/freedv_reporter.cpp
++msgid "Ctr kHz"
++msgstr ""
++
+ #: src/gui/dialogs/freedv_reporter.cpp src/topFrame.cpp
+ msgid "Callsign"
+ msgstr "Indicativo de chamada"
+@@ -1478,6 +1525,27 @@ msgstr "Tempo máximo de inatividade"
+ msgid "QSY request sent to %s"
+ msgstr "Solicitação QSY enviada para %s"
+ 
++#: src/gui/dialogs/freedv_reporter.cpp src/main.cpp src/ongui.cpp
++msgid "MHz"
++msgstr "MHz"
++
++#: src/gui/dialogs/freedv_reporter.cpp src/main.cpp src/ongui.cpp
++msgid "kHz"
++msgstr "kHz"
++
++#. TRANSLATORS: the first %s is a frequency with its units, e.g.
++#. 14.2345MHz; the second the radio's mode, e.g. USB or LSB.
++#: src/gui/dialogs/freedv_reporter.cpp src/ongui.cpp
++#, c-format
++msgid "%s %s dial"
++msgstr ""
++
++#. TRANSLATORS: %s is a frequency with its units, e.g. 14.2345MHz.
++#: src/gui/dialogs/freedv_reporter.cpp
++#, c-format
++msgid "%s dial"
++msgstr ""
++
+ #: src/gui/dialogs/freedv_reporter.cpp
+ msgid ">= (Greater or equal to)"
+ msgstr ">= (Maior ou igual a)"
+@@ -1627,6 +1695,13 @@ msgid_plural "%d seconds remaining"
+ msgstr[0] "%d segundo restante"
+ msgstr[1] "%d segundos restantes"
+ 
++#: src/gui/util/CallsignEntry.h
++msgid ""
++"Not a callsign FreeDV Reporter accepts, so it will not be saved. An amateur "
++"radio callsign has a digit after its first one to three characters and ends "
++"in a letter (e.g. W1AW, 2E0ABC or 3DA0RU)."
++msgstr ""
++
+ #: src/gui/util/GridSquare.cpp
+ msgid "ENE"
+ msgstr "ENE"
+@@ -1714,22 +1789,6 @@ msgstr ""
+ "Esta versão do FreeDV expirou. Faça o download de uma nova versão em "
+ "freedv.org."
+ 
+-#: src/main.cpp src/ongui.cpp
+-msgid "Radio Freq. (kHz)"
+-msgstr "Frequência de rádio (kHz)"
+-
+-#: src/main.cpp src/ongui.cpp
+-msgid "kHz"
+-msgstr "kHz"
+-
+-#: src/main.cpp src/ongui.cpp src/topFrame.cpp
+-msgid "Radio Freq. (MHz)"
+-msgstr "Frequência de rádio (MHz)"
+-
+-#: src/main.cpp src/ongui.cpp
+-msgid "MHz"
+-msgstr "MHz"
+-
+ #: src/main.cpp src/ongui.cpp
+ msgid "Turn On"
+ msgstr "Ligado"
+@@ -1996,6 +2055,24 @@ msgstr ""
+ msgid "Low Sample Rate"
+ msgstr "Taxa de amostragem padrão"
+ 
++#: src/main.cpp
++#, c-format
++msgid ""
++"FreeDV Reporter refused to let \"%s\" report, so your station won't be "
++"reported. The other stations are still shown.\n"
++"\n"
++"FreeDV Reporter accepts amateur radio callsigns only (e.g. W1AW, 2E0ABC or "
++"3DA0RU). Correct the callsign in Settings->Edit Settings."
++msgstr ""
++
++#: src/main.cpp
++#, c-format
++msgid ""
++"\n"
++"\n"
++"The server said: %s"
++msgstr ""
++
+ #. TRANSLATORS: First %s is a callsign, second %s is a frequency and third %s is the sideband (USB or LSB).
+ #: src/main.cpp
+ #, fuzzy, c-format
+@@ -2186,6 +2263,24 @@ msgstr ""
+ msgid "&Delete %s%s from list"
+ msgstr "Remover os selecionados da lista"
+ 
++#: src/ongui.cpp
++#, fuzzy
++msgid "Center Freq. (MHz)"
++msgstr "Insira a frequência (MHz):"
++
++#: src/ongui.cpp
++#, fuzzy
++msgid "Center Freq. (kHz)"
++msgstr "Insira a frequência (kHz):"
++
++#: src/ongui.cpp src/topFrame.cpp
++msgid "Radio Freq. (MHz)"
++msgstr "Frequência de rádio (MHz)"
++
++#: src/ongui.cpp
++msgid "Radio Freq. (kHz)"
++msgstr "Frequência de rádio (kHz)"
++
+ #: src/ongui.cpp
+ msgid "Export FreeDV Configuration"
+ msgstr ""
+diff --git a/po/sv.po b/po/sv.po
+index f2bc1cb82..b86d7c35a 100644
+--- a/po/sv.po
++++ b/po/sv.po
+@@ -6,8 +6,8 @@
+ msgid ""
+ msgstr ""
+ "Project-Id-Version: freedv-3.0.0-dev1\n"
+-"Report-Msgid-Bugs-To: mooneer@gmail.com\n"
+-"POT-Creation-Date: 2026-11-27 23:12-0800\n"
++"Report-Msgid-Bugs-To: https://github.com/freedv/freedv-gui/issues\n"
++"POT-Creation-Date: 2026-12-07 20:36+0000\n"
+ "PO-Revision-Date: 2026-11-03 18:10+0100\n"
+ "Last-Translator: Daniel Nylander <po@danielnylander.se>\n"
+ "Language-Team: Swedish <tp-sv@listor.tp-sv.se>\n"
+@@ -68,15 +68,20 @@ msgstr "TX brusreducering"
+ 
+ #: src/gui/dialogs/dlg_filter.cpp
+ msgid "Enable noise suppression, dereverberation, AGC of mic signal"
+-msgstr "Aktivera brusreducering, efterklangsreducering och AGC för mikrofonsignalen"
++msgstr ""
++"Aktivera brusreducering, efterklangsreducering och AGC för mikrofonsignalen"
+ 
+ #: src/gui/dialogs/dlg_filter.cpp
+ msgid "AGC"
+ msgstr "AGC"
+ 
+ #: src/gui/dialogs/dlg_filter.cpp
+-msgid "Automatic level control for microphone. Peak limiting stays on when this is off."
+-msgstr "Automatisk nivåkontroll för mikrofon. Toppbegränsning förblir på när detta är avstängt."
++msgid ""
++"Automatic level control for microphone. Peak limiting stays on when this is "
++"off."
++msgstr ""
++"Automatisk nivåkontroll för mikrofon. Toppbegränsning förblir på när detta "
++"är avstängt."
+ 
+ #: src/gui/dialogs/dlg_filter.cpp
+ msgid "Speaker Audio Post-Processing"
+@@ -87,8 +92,12 @@ msgid "BW Expander"
+ msgstr "BW Expander"
+ 
+ #: src/gui/dialogs/dlg_filter.cpp
+-msgid "Expands RADE RX audio to 24kHz. Requires speaker or headset capable of >16kHz sample rate."
+-msgstr "Utökar RADE RX-ljud till 24kHz. Kräver högtalare eller headset som klarar >16kHz samplingsfrekvens."
++msgid ""
++"Expands RADE RX audio to 24kHz. Requires speaker or headset capable of "
++">16kHz sample rate."
++msgstr ""
++"Utökar RADE RX-ljud till 24kHz. Kräver högtalare eller headset som klarar "
++">16kHz samplingsfrekvens."
+ 
+ #: src/gui/dialogs/dlg_filter.cpp
+ msgid "Enable"
+@@ -254,7 +263,9 @@ msgid "Left Channel Vox Tone"
+ msgstr "VOX-ton i vänster kanal"
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+-msgid "FreeDV is running: CAT and PTT port changes reconnect to the radio when applied."
++msgid ""
++"FreeDV is running: CAT and PTT port changes reconnect to the radio when "
++"applied."
+ msgstr ""
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+@@ -298,16 +309,22 @@ msgid "CAT via Data port"
+ msgstr "CAT via dataport"
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+-msgid "Always assert RTS on the Hamlib serial port (e.g. to power a radio interface)"
+-msgstr "Aktivera alltid RTS på Hamlibs serieport (t.ex. för att driva ett radiogränssnitt)"
++msgid ""
++"Always assert RTS on the Hamlib serial port (e.g. to power a radio interface)"
++msgstr ""
++"Aktivera alltid RTS på Hamlibs serieport (t.ex. för att driva ett "
++"radiogränssnitt)"
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+ msgid "Force RTS"
+ msgstr "Tvinga RTS"
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+-msgid "Always assert DTR on the Hamlib serial port (e.g. to power a radio interface)"
+-msgstr "Aktivera alltid DTR på Hamlibs serieport (t.ex. för att driva ett radiogränssnitt)"
++msgid ""
++"Always assert DTR on the Hamlib serial port (e.g. to power a radio interface)"
++msgstr ""
++"Aktivera alltid DTR på Hamlibs serieport (t.ex. för att driva ett "
++"radiogränssnitt)"
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+ msgid "Force DTR"
+@@ -422,8 +439,12 @@ msgid "Enable QSO Logging"
+ msgstr "Aktivera QSO-loggning"
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+-msgid "Enables QSO logging using the WSJT-X support in your preferred logging program."
+-msgstr "Aktiverar QSO-loggning med hjälp av WSJT-X-stödet i ditt föredragna loggningsprogram."
++msgid ""
++"Enables QSO logging using the WSJT-X support in your preferred logging "
++"program."
++msgstr ""
++"Aktiverar QSO-loggning med hjälp av WSJT-X-stödet i ditt föredragna "
++"loggningsprogram."
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+ msgid "IP Address:"
+@@ -438,8 +459,12 @@ msgid "Enable UDP Broadcast"
+ msgstr "Aktivera UDP Broadcast"
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+-msgid "Broadcasts received callsign/frequency data as JSON UDP datagrams (e.g. to a multicast group or a local listener)."
+-msgstr "Sänder mottagna data om anropssignal och frekvens som JSON-UDP-datagram (t.ex. till en multicastgrupp eller en lokal lyssnare)."
++msgid ""
++"Broadcasts received callsign/frequency data as JSON UDP datagrams (e.g. to a "
++"multicast group or a local listener)."
++msgstr ""
++"Sänder mottagna data om anropssignal och frekvens som JSON-UDP-datagram "
++"(t.ex. till en multicastgrupp eller en lokal lyssnare)."
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+ msgid "Stations Heard Log File:"
+@@ -503,28 +528,45 @@ msgid "Momentary PTT (hold key to transmit)"
+ msgstr "Momentan PTT (håll ned knappen för att sända)"
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+-msgid "When enabled, you must hold the PTT button or key to keep transmitting. Releasing it returns to receive."
+-msgstr "När funktionen är aktiverad måste du hålla ned PTT-knappen eller tangenten för att fortsätta sända. När du släpper den återgår programmet till mottagning."
++msgid ""
++"When enabled, you must hold the PTT button or key to keep transmitting. "
++"Releasing it returns to receive."
++msgstr ""
++"När funktionen är aktiverad måste du hålla ned PTT-knappen eller tangenten "
++"för att fortsätta sända. När du släpper den återgår programmet till "
++"mottagning."
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+ msgid "TX/RX Delay (milliseconds): "
+ msgstr "TX/RX-fördröjning (millisekunder): "
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+-msgid "The amount of time to wait between toggling PTT and stopping/starting TX audio in milliseconds."
+-msgstr "Tiden att vänta mellan att växla PTT och stoppa/starta TX-ljud i millisekunder."
++msgid ""
++"The amount of time to wait between toggling PTT and stopping/starting TX "
++"audio in milliseconds."
++msgstr ""
++"Tiden att vänta mellan att växla PTT och stoppa/starta TX-ljud i "
++"millisekunder."
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+ msgid "Enable Time-Out Timer (TOT):"
+ msgstr "Aktivera Time-Out Timer (TOT):"
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+-msgid "When enabled, FreeDV will automatically stop transmitting after the configured time period has elapsed."
+-msgstr "När den är aktiverad kommer FreeDV automatiskt att sluta sända efter att den konfigurerade tidsperioden har förflutit."
++msgid ""
++"When enabled, FreeDV will automatically stop transmitting after the "
++"configured time period has elapsed."
++msgstr ""
++"När den är aktiverad kommer FreeDV automatiskt att sluta sända efter att den "
++"konfigurerade tidsperioden har förflutit."
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+-msgid "The number of seconds FreeDV will transmit before automatically dropping back to receive."
+-msgstr "Antalet sekunder som FreeDV kommer att sända innan den automatiskt faller tillbaka för att ta emot."
++msgid ""
++"The number of seconds FreeDV will transmit before automatically dropping "
++"back to receive."
++msgstr ""
++"Antalet sekunder som FreeDV kommer att sända innan den automatiskt faller "
++"tillbaka för att ta emot."
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+ msgid "seconds"
+@@ -555,15 +597,46 @@ msgid "Save and restore the frequency on start and stop"
+ msgstr "Spara och återställ frekvensen vid start och stopp"
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+-msgid "When checked, Start sets the radio to the frequency FreeDV last used, and Stop returns the radio to the frequency and mode it had before Start. When unchecked, FreeDV shows the radio's current frequency on Start and leaves the radio where it is on Stop."
+-msgstr "När det är markerat ställer Start in radion på den frekvens som FreeDV användes senast, och Stop återställer radion till den frekvens och det läge den hade före start. När avmarkerat visar FreeDV radions aktuella frekvens på Start och lämnar radion där den är på Stop."
++msgid ""
++"When checked, Start sets the radio to the frequency FreeDV last used, and "
++"Stop returns the radio to the frequency and mode it had before Start. When "
++"unchecked, FreeDV shows the radio's current frequency on Start and leaves "
++"the radio where it is on Stop."
++msgstr ""
++"När det är markerat ställer Start in radion på den frekvens som FreeDV "
++"användes senast, och Stop återställer radion till den frekvens och det läge "
++"den hade före start. När avmarkerat visar FreeDV radions aktuella frekvens "
++"på Start och lämnar radion där den är på Stop."
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+ msgid "Frequency entry in kHz"
+ msgstr "Frekvensinmatning i kHz"
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+-msgid "FreeDV is running: frequency/mode control changes reconnect to the radio when applied."
++msgid ""
++"Center shows and takes frequencies as the center of the signal, 1.5kHz above "
++"the USB dial, including in FreeDV Reporter's Frequency column. Analog mode "
++"always shows the dial. Only the display changes: the radio, FreeDV Reporter, "
++"PSK Reporter and logs still use the dial frequency."
++msgstr ""
++
++#: src/gui/dialogs/dlg_options.cpp
++msgid "Show frequencies as:"
++msgstr ""
++
++#: src/gui/dialogs/dlg_options.cpp
++msgid "Dial"
++msgstr ""
++
++#: src/gui/dialogs/dlg_options.cpp
++#, fuzzy
++msgid "Center"
++msgstr "C&skriv in RX"
++
++#: src/gui/dialogs/dlg_options.cpp
++msgid ""
++"FreeDV is running: frequency/mode control changes reconnect to the radio "
++"when applied."
+ msgstr ""
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+@@ -639,7 +712,9 @@ msgid "sample(s)"
+ msgstr "prov(er)"
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+-msgid "FreeDV is running: changes on this page briefly restart the audio when applied."
++msgid ""
++"FreeDV is running: changes on this page briefly restart the audio when "
++"applied."
+ msgstr ""
+ 
+ #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+@@ -703,16 +778,24 @@ msgid "Location to save raw recordings: "
+ msgstr "Plats för att spara råinspelningar: "
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+-msgid "Location which to save raw recordings started via the Record button in the main window."
+-msgstr "Plats för att spara råinspelningar startade via knappen Spela in i huvudfönstret."
++msgid ""
++"Location which to save raw recordings started via the Record button in the "
++"main window."
++msgstr ""
++"Plats för att spara råinspelningar startade via knappen Spela in i "
++"huvudfönstret."
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+ msgid "Location to save decoded recordings: "
+ msgstr "Plats för att spara avkodade inspelningar: "
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+-msgid "Location which to save decoded recordings started via the Record button in the main window."
+-msgstr "Plats för att spara avkodade inspelningar startade via knappen Spela in i huvudfönstret."
++msgid ""
++"Location which to save decoded recordings started via the Record button in "
++"the main window."
++msgstr ""
++"Plats för att spara avkodade inspelningar startade via knappen Spela in i "
++"huvudfönstret."
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+ msgid "Modem Options"
+@@ -775,7 +858,9 @@ msgid "Enable Experimental Features"
+ msgstr "Aktivera experimentella funktioner"
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+-msgid "FreeDV is running: FIFO size and Verbose changes briefly restart the audio when applied."
++msgid ""
++"FreeDV is running: FIFO size and Verbose changes briefly restart the audio "
++"when applied."
+ msgstr ""
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+@@ -794,8 +879,21 @@ msgstr "Frekvens (Hz):"
+ msgid "Amplitude (pk): "
+ msgstr "Amplitud (pk): "
+ 
++#: src/gui/dialogs/dlg_options.cpp
++#, fuzzy
++msgid "Enter center frequency (MHz):"
++msgstr "Ange frekvens (MHz):"
++
++#: src/gui/dialogs/dlg_options.cpp
++#, fuzzy
++msgid "Enter center frequency (kHz):"
++msgstr "Ange frekvens (kHz):"
++
+ #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+-msgid "Reporting needs a callsign and a valid grid square/locator (e.g. FN31 or FN31pr). Enter them, or turn off reporting, and try again."
++msgid ""
++"Reporting needs a callsign FreeDV Reporter accepts (an amateur radio "
++"callsign, e.g. W1AW, 2E0ABC or 3DA0RU) and a valid grid square/locator (e.g. "
++"FN31 or FN31pr). Enter them, or turn off reporting, and try again."
+ msgstr ""
+ 
+ #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_options.h
+@@ -833,8 +931,12 @@ msgid "Cancel"
+ msgstr "Avbryt"
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+-msgid "Testing of tone based PTT not supported; try PTT after pressing Start on main window"
+-msgstr "Testning av tonbaserad PTT stöds inte; prova PTT efter att ha tryckt på Start i huvudfönstret"
++msgid ""
++"Testing of tone based PTT not supported; try PTT after pressing Start on "
++"main window"
++msgstr ""
++"Testning av tonbaserad PTT stöds inte; prova PTT efter att ha tryckt på "
++"Start i huvudfönstret"
+ 
+ #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/log_entry.cpp src/main.cpp
+ #: src/ongui.cpp src/util.cpp
+@@ -844,20 +946,32 @@ msgstr "Fel"
+ #. TRANSLATORS: %s is the error message returned by Hamlib.
+ #: src/gui/dialogs/dlg_options.cpp
+ #, c-format
+-msgid "Couldn't connect to Radio with Hamlib (%s). Make sure the Hamlib serial Device, Rate, and Params match your radio"
+-msgstr "Det gick inte att ansluta till radio med Hamlib (%s). Se till att Hamlib seriell enhet, hastighet och parametrar matchar din radio"
++msgid ""
++"Couldn't connect to Radio with Hamlib (%s). Make sure the Hamlib serial "
++"Device, Rate, and Params match your radio"
++msgstr ""
++"Det gick inte att ansluta till radio med Hamlib (%s). Se till att Hamlib "
++"seriell enhet, hastighet och parametrar matchar din radio"
+ 
+ #. TRANSLATORS: The first %s is the serial port and the second is the error message returned by the operating system.
+ #: src/gui/dialogs/dlg_options.cpp
+ #, c-format
+-msgid "Couldn't open serial port %s (%s). This is likely due to not having permission to access the chosen port."
+-msgstr "Det gick inte att öppna serieporten %s (%s). Detta beror troligen på att du inte har behörighet att komma åt den valda porten."
++msgid ""
++"Couldn't open serial port %s (%s). This is likely due to not having "
++"permission to access the chosen port."
++msgstr ""
++"Det gick inte att öppna serieporten %s (%s). Detta beror troligen på att du "
++"inte har behörighet att komma åt den valda porten."
+ 
+ #. TRANSLATORS: %s is the error message returned by OmniRig.
+ #: src/gui/dialogs/dlg_options.cpp
+ #, c-format
+-msgid "Couldn't connect to Radio with OmniRig (%s). Make sure the rig ID and OmniRig configuration is correct."
+-msgstr "Det gick inte att ansluta till radio med OmniRig (%s). Se till att rigg-ID och OmniRig-konfiguration är korrekt."
++msgid ""
++"Couldn't connect to Radio with OmniRig (%s). Make sure the rig ID and "
++"OmniRig configuration is correct."
++msgstr ""
++"Det gick inte att ansluta till radio med OmniRig (%s). Se till att rigg-ID "
++"och OmniRig-konfiguration är korrekt."
+ 
+ #: src/gui/dialogs/dlg_options.cpp
+ msgid "Device"
+@@ -929,7 +1043,8 @@ msgid ""
+ "Copy radio audio devices, rig control and callsign/grid square settings\n"
+ "from another program installed on this computer."
+ msgstr ""
+-"Kopiera radioljudenheter, riggkontroll och inställningar för anropssignal/rutnät\n"
++"Kopiera radioljudenheter, riggkontroll och inställningar för anropssignal/"
++"rutnät\n"
+ "från ett annat program installerat på den här datorn."
+ 
+ #: src/gui/dialogs/dlg_setup_wizard.cpp
+@@ -1060,6 +1175,11 @@ msgstr "riggkontroll (%s stöds inte av FreeDV)"
+ msgid "callsign"
+ msgstr "anropssignal"
+ 
++#: src/gui/dialogs/dlg_setup_wizard.cpp
++#, c-format
++msgid "callsign (%s is not an amateur radio callsign FreeDV Reporter accepts)"
++msgstr ""
++
+ #: src/gui/dialogs/dlg_setup_wizard.cpp
+ msgid "grid square"
+ msgstr "lokatorruta"
+@@ -1101,6 +1221,15 @@ msgstr "Granska varje sida innan du klickar på Slutför."
+ msgid "Setup Wizard"
+ msgstr "Konfigurera &guide..."
+ 
++#: src/gui/dialogs/freedv_reporter.cpp
++msgid "Ctr MHz"
++msgstr ""
++
++#. TRANSLATORS: Abbreviation of "Center" (centre frequency).
++#: src/gui/dialogs/freedv_reporter.cpp
++msgid "Ctr kHz"
++msgstr ""
++
+ #: src/gui/dialogs/freedv_reporter.cpp src/topFrame.cpp
+ msgid "Callsign"
+ msgstr "Anropssignal"
+@@ -1235,8 +1364,11 @@ msgid "Track:"
+ msgstr "Spår:"
+ 
+ #: src/gui/dialogs/freedv_reporter.cpp
+-msgid "Filters FreeDV Reporter list based on radio's current frequency or band."
+-msgstr "Filtrerar FreeDV Reporter-lista baserat på radions aktuella frekvens eller band."
++msgid ""
++"Filters FreeDV Reporter list based on radio's current frequency or band."
++msgstr ""
++"Filtrerar FreeDV Reporter-lista baserat på radions aktuella frekvens eller "
++"band."
+ 
+ #: src/gui/dialogs/freedv_reporter.cpp
+ msgid "band"
+@@ -1260,15 +1392,20 @@ msgstr "Skicka"
+ 
+ #: src/gui/dialogs/freedv_reporter.cpp
+ msgid "Sends message to FreeDV Reporter. Right-click for additional options."
+-msgstr "Skickar meddelande till FreeDV Reporter. Högerklicka för ytterligare alternativ."
++msgstr ""
++"Skickar meddelande till FreeDV Reporter. Högerklicka för ytterligare "
++"alternativ."
+ 
+ #: src/gui/dialogs/freedv_reporter.cpp
+ msgid "Clear"
+ msgstr "Rensa"
+ 
+ #: src/gui/dialogs/freedv_reporter.cpp
+-msgid "Clears message from FreeDV Reporter. Right-click for additional options."
+-msgstr "Rensar meddelande från FreeDV Reporter. Högerklicka för ytterligare alternativ."
++msgid ""
++"Clears message from FreeDV Reporter. Right-click for additional options."
++msgstr ""
++"Rensar meddelande från FreeDV Reporter. Högerklicka för ytterligare "
++"alternativ."
+ 
+ #: src/gui/dialogs/freedv_reporter.cpp
+ msgid "Show"
+@@ -1386,6 +1523,27 @@ msgstr "Max vilotid"
+ msgid "QSY request sent to %s"
+ msgstr "QSY-begäran skickad till %s"
+ 
++#: src/gui/dialogs/freedv_reporter.cpp src/main.cpp src/ongui.cpp
++msgid "MHz"
++msgstr "MHz"
++
++#: src/gui/dialogs/freedv_reporter.cpp src/main.cpp src/ongui.cpp
++msgid "kHz"
++msgstr "kHz"
++
++#. TRANSLATORS: the first %s is a frequency with its units, e.g.
++#. 14.2345MHz; the second the radio's mode, e.g. USB or LSB.
++#: src/gui/dialogs/freedv_reporter.cpp src/ongui.cpp
++#, c-format
++msgid "%s %s dial"
++msgstr ""
++
++#. TRANSLATORS: %s is a frequency with its units, e.g. 14.2345MHz.
++#: src/gui/dialogs/freedv_reporter.cpp
++#, c-format
++msgid "%s dial"
++msgstr ""
++
+ #: src/gui/dialogs/freedv_reporter.cpp
+ msgid ">= (Greater or equal to)"
+ msgstr ">= (större eller lika med)"
+@@ -1533,6 +1691,13 @@ msgid_plural "%d seconds remaining"
+ msgstr[0] "%d sekund återstår"
+ msgstr[1] "%d sekunder återstår"
+ 
++#: src/gui/util/CallsignEntry.h
++msgid ""
++"Not a callsign FreeDV Reporter accepts, so it will not be saved. An amateur "
++"radio callsign has a digit after its first one to three characters and ends "
++"in a letter (e.g. W1AW, 2E0ABC or 3DA0RU)."
++msgstr ""
++
+ #: src/gui/util/GridSquare.cpp
+ msgid "ENE"
+ msgstr "ENE"
+@@ -1598,7 +1763,10 @@ msgid "WNW"
+ msgstr "VNV"
+ 
+ #: src/gui/util/GridSquareEntry.h
+-msgid "Not a valid grid square/locator, so it will not be saved. A locator is two letters A-R, optionally followed by two digits, two letters A-X and two more digits (e.g. FN31 or FN31pr)."
++msgid ""
++"Not a valid grid square/locator, so it will not be saved. A locator is two "
++"letters A-R, optionally followed by two digits, two letters A-X and two more "
++"digits (e.g. FN31 or FN31pr)."
+ msgstr ""
+ 
+ #: src/main.cpp
+@@ -1610,24 +1778,12 @@ msgid "Application Expired"
+ msgstr "Ansökan har löpt ut"
+ 
+ #: src/main.cpp
+-msgid "This version of FreeDV has expired. Please download a new version from freedv.org."
+-msgstr "Denna version av FreeDV har upphört att gälla. Ladda ner en ny version från freedv.org."
+-
+-#: src/main.cpp src/ongui.cpp
+-msgid "Radio Freq. (kHz)"
+-msgstr "Radiofrekv. (kHz)"
+-
+-#: src/main.cpp src/ongui.cpp
+-msgid "kHz"
+-msgstr "kHz"
+-
+-#: src/main.cpp src/ongui.cpp src/topFrame.cpp
+-msgid "Radio Freq. (MHz)"
+-msgstr "Radiofrekv. (MHz)"
+-
+-#: src/main.cpp src/ongui.cpp
+-msgid "MHz"
+-msgstr "MHz"
++msgid ""
++"This version of FreeDV has expired. Please download a new version from "
++"freedv.org."
++msgstr ""
++"Denna version av FreeDV har upphört att gälla. Ladda ner en ny version från "
++"freedv.org."
+ 
+ #: src/main.cpp src/ongui.cpp
+ msgid "Turn On"
+@@ -1775,12 +1931,18 @@ msgid "Adjust Monitor Volume..."
+ msgstr "Justera monitorvolymen..."
+ 
+ #: src/main.cpp
+-msgid "Microphone permissions must be granted to FreeDV for it to function properly."
+-msgstr "Mikrofonbehörigheter måste ges till FreeDV för att det ska fungera korrekt."
++msgid ""
++"Microphone permissions must be granted to FreeDV for it to function properly."
++msgstr ""
++"Mikrofonbehörigheter måste ges till FreeDV för att det ska fungera korrekt."
+ 
+ #: src/main.cpp
+-msgid "Reporting requires a valid callsign and grid square in Tools->Settings. Reporting will be disabled."
+-msgstr "Rapportering kräver en giltig anropssignal och lokatorruta i Verktyg->Inställningar. Rapportering kommer att inaktiveras."
++msgid ""
++"Reporting requires a valid callsign and grid square in Tools->Settings. "
++"Reporting will be disabled."
++msgstr ""
++"Rapportering kräver en giltig anropssignal och lokatorruta i Verktyg-"
++">Inställningar. Rapportering kommer att inaktiveras."
+ 
+ #: src/main.cpp src/topFrame.cpp
+ msgid "&Start Modem"
+@@ -1792,27 +1954,45 @@ msgstr "&Stoppa modemet"
+ 
+ #: src/main.cpp
+ msgid "No Sound Cards configured, use Tools->Settings to configure"
+-msgstr "Inga ljudkort konfigurerade, använd Verktyg->Inställningar för att konfigurera"
++msgstr ""
++"Inga ljudkort konfigurerade, använd Verktyg->Inställningar för att "
++"konfigurera"
+ 
+ #: src/main.cpp
+ #, c-format
+-msgid "Could not find RX input sound device '%s'. Please check settings and try again."
+-msgstr "Det gick inte att hitta RX-ingångsljudenheten '%s'. Kontrollera inställningarna och försök igen."
++msgid ""
++"Could not find RX input sound device '%s'. Please check settings and try "
++"again."
++msgstr ""
++"Det gick inte att hitta RX-ingångsljudenheten '%s'. Kontrollera "
++"inställningarna och försök igen."
+ 
+ #: src/main.cpp
+ #, c-format
+-msgid "Could not find RX output sound device '%s'. Please check settings and try again."
+-msgstr "Det gick inte att hitta RX-utgångsljudenheten '%s'. Kontrollera inställningarna och försök igen."
++msgid ""
++"Could not find RX output sound device '%s'. Please check settings and try "
++"again."
++msgstr ""
++"Det gick inte att hitta RX-utgångsljudenheten '%s'. Kontrollera "
++"inställningarna och försök igen."
+ 
+ #: src/main.cpp
+ #, c-format
+-msgid "Could not find TX input sound device '%s'. Please check settings and try again."
+-msgstr "Det gick inte att hitta TX-ingångsljudenheten '%s'. Kontrollera inställningarna och försök igen."
++msgid ""
++"Could not find TX input sound device '%s'. Please check settings and try "
++"again."
++msgstr ""
++"Det gick inte att hitta TX-ingångsljudenheten '%s'. Kontrollera "
++"inställningarna och försök igen."
+ 
+ #: src/main.cpp
+ #, c-format
+-msgid "Could not find TX output sound device '%s'. Please check settings and try again."
+-msgstr "Det gick inte att hitta TX-utgångsljudenheten '%s'. Kontrollera inställningarna och försök igen."
++msgid ""
++"Could not find TX output sound device '%s'. Please check settings and try "
++"again."
++msgstr ""
++"Det gick inte att hitta TX-utgångsljudenheten '%s'. Kontrollera "
++"inställningarna och försök igen."
+ 
+ #: src/main.cpp
+ #, c-format
+@@ -1821,8 +2001,15 @@ msgstr "Ett fel uppstod vid initialisering av ljudmotorn: %s."
+ 
+ #: src/main.cpp
+ #, c-format
+-msgid "Your %s device cannot be found and may have been removed from your system. Please reattach this device, close this message box and retry. If this fails, go to Tools->Settings to check your settings."
+-msgstr "Din %s enhet kan inte hittas och kan ha tagits bort från ditt system. Anslut den här enheten igen, stäng meddelanderutan och försök igen. Om detta misslyckas, gå till Verktyg->Inställningar för att kontrollera dina inställningar."
++msgid ""
++"Your %s device cannot be found and may have been removed from your system. "
++"Please reattach this device, close this message box and retry. If this "
++"fails, go to Tools->Settings to check your settings."
++msgstr ""
++"Din %s enhet kan inte hittas och kan ha tagits bort från ditt system. Anslut "
++"den här enheten igen, stäng meddelanderutan och försök igen. Om detta "
++"misslyckas, gå till Verktyg->Inställningar för att kontrollera dina "
++"inställningar."
+ 
+ #: src/main.cpp
+ msgid "Sound Device Not Found"
+@@ -1830,8 +2017,13 @@ msgstr "Ljudenhet hittades inte"
+ 
+ #: src/main.cpp
+ #, c-format
+-msgid "Your %s device is set to use a sample rate of %d, which is less than the minimum of %d. Please go to Tools->Settings to check your settings."
+-msgstr "Din %s-enhet är inställd på att använda en samplingsfrekvens på %d, vilket är mindre än minimum på %d. Gå till Verktyg->Inställningar för att kontrollera dina inställningar."
++msgid ""
++"Your %s device is set to use a sample rate of %d, which is less than the "
++"minimum of %d. Please go to Tools->Settings to check your settings."
++msgstr ""
++"Din %s-enhet är inställd på att använda en samplingsfrekvens på %d, vilket "
++"är mindre än minimum på %d. Gå till Verktyg->Inställningar för att "
++"kontrollera dina inställningar."
+ 
+ #: src/main.cpp src/voicekeyer.cpp
+ msgid "Sample Rate Too Low"
+@@ -1840,20 +2032,44 @@ msgstr "Samplingsfrekvens för låg"
+ #: src/main.cpp
+ #, c-format
+ msgid ""
+-"The following microphone/speaker devices are set to a sample rate below the recommended minimum of %d Hz:\n"
++"The following microphone/speaker devices are set to a sample rate below the "
++"recommended minimum of %d Hz:\n"
+ "%s\n"
+ "\n"
+-"FreeDV will still work, but speech will sound muffled to you or to other stations, depending on which device it is. If your device supports a sample rate higher than 16 kHz, consider enabling it."
++"FreeDV will still work, but speech will sound muffled to you or to other "
++"stations, depending on which device it is. If your device supports a sample "
++"rate higher than 16 kHz, consider enabling it."
+ msgstr ""
+-"Följande mikrofon-/högtalarenheter är inställda på en samplingsfrekvens under det rekommenderade minimum av %d Hz:\n"
++"Följande mikrofon-/högtalarenheter är inställda på en samplingsfrekvens "
++"under det rekommenderade minimum av %d Hz:\n"
+ "%s\n"
+ "\n"
+-"FreeDV kommer fortfarande att fungera, men talet kommer att låta dämpat för dig eller för andra stationer, beroende på vilken enhet det är. Om din enhet stöder en samplingsfrekvens högre än 16 kHz, överväg att aktivera den."
++"FreeDV kommer fortfarande att fungera, men talet kommer att låta dämpat för "
++"dig eller för andra stationer, beroende på vilken enhet det är. Om din enhet "
++"stöder en samplingsfrekvens högre än 16 kHz, överväg att aktivera den."
+ 
+ #: src/main.cpp
+ msgid "Low Sample Rate"
+ msgstr "Låg samplingsfrekvens"
+ 
++#: src/main.cpp
++#, c-format
++msgid ""
++"FreeDV Reporter refused to let \"%s\" report, so your station won't be "
++"reported. The other stations are still shown.\n"
++"\n"
++"FreeDV Reporter accepts amateur radio callsigns only (e.g. W1AW, 2E0ABC or "
++"3DA0RU). Correct the callsign in Settings->Edit Settings."
++msgstr ""
++
++#: src/main.cpp
++#, c-format
++msgid ""
++"\n"
++"\n"
++"The server said: %s"
++msgstr ""
++
+ #. TRANSLATORS: First %s is a callsign, second %s is a frequency and third %s is the sideband (USB or LSB).
+ #: src/main.cpp
+ #, fuzzy, c-format
+@@ -1904,7 +2120,8 @@ msgid ""
+ "\n"
+ "GNU Public License V2.1\n"
+ "\n"
+-"Created by David Witten KD0EAG and David Rowe VK5DGR (2012).  Currently maintained by Mooneer Salem K6AQ and David Rowe VK5DGR.\n"
++"Created by David Witten KD0EAG and David Rowe VK5DGR (2012).  Currently "
++"maintained by Mooneer Salem K6AQ and David Rowe VK5DGR.\n"
+ "\n"
+ "freedv-gui version: %s\n"
+ "freedv-gui git hash: %s\n"
+@@ -1916,7 +2133,8 @@ msgstr ""
+ "\n"
+ "GNU Public License V2.1\n"
+ "\n"
+-"Skapad av David Witten KD0EAG och David Rowe VK5DGR (2012).  För närvarande underhålls av Mooneer Salem K6AQ och David Rowe VK5DGR.\n"
++"Skapad av David Witten KD0EAG och David Rowe VK5DGR (2012).  För närvarande "
++"underhålls av Mooneer Salem K6AQ och David Rowe VK5DGR.\n"
+ "\n"
+ "freedv-gui version: %s\n"
+ "freedv-gui git hash: %s\n"
+@@ -1932,8 +2150,14 @@ msgid "unk"
+ msgstr "okänd"
+ 
+ #: src/ongui.cpp
+-msgid "The radio's model is empty. This is likely due to changes in Hamlib between FreeDV releases. Please click Stop Modem, double-check your CAT settings and push Start Modem again."
+-msgstr "Radions modell är tom. Detta beror sannolikt på förändringar i Hamlib mellan FreeDV-släpp. Klicka på Stoppa modem, dubbelkolla dina CAT-inställningar och tryck på Start Modem igen."
++msgid ""
++"The radio's model is empty. This is likely due to changes in Hamlib between "
++"FreeDV releases. Please click Stop Modem, double-check your CAT settings and "
++"push Start Modem again."
++msgstr ""
++"Radions modell är tom. Detta beror sannolikt på förändringar i Hamlib mellan "
++"FreeDV-släpp. Klicka på Stoppa modem, dubbelkolla dina CAT-inställningar och "
++"tryck på Start Modem igen."
+ 
+ #. TRANSLATORS: %s is the error message returned by Hamlib.
+ #: src/ongui.cpp
+@@ -2047,6 +2271,24 @@ msgstr "&Klistra"
+ msgid "&Delete %s%s from list"
+ msgstr "&Radera %s%s från listan"
+ 
++#: src/ongui.cpp
++#, fuzzy
++msgid "Center Freq. (MHz)"
++msgstr "Ange frekvens (MHz):"
++
++#: src/ongui.cpp
++#, fuzzy
++msgid "Center Freq. (kHz)"
++msgstr "Ange frekvens (kHz):"
++
++#: src/ongui.cpp src/topFrame.cpp
++msgid "Radio Freq. (MHz)"
++msgstr "Radiofrekv. (MHz)"
++
++#: src/ongui.cpp
++msgid "Radio Freq. (kHz)"
++msgstr "Radiofrekv. (kHz)"
++
+ #: src/ongui.cpp
+ msgid "Export FreeDV Configuration"
+ msgstr "Exportera FreeDV-konfiguration"
+@@ -2286,8 +2528,12 @@ msgid "Level"
+ msgstr "Nivå"
+ 
+ #: src/topFrame.cpp
+-msgid "RX: Peak level of radio's audio output, TX: Peak level of microphone audio from the sound card (before noise reduction/AGC/level settings)."
+-msgstr "RX: Toppnivå för radions ljudutgång, TX: Toppnivå för mikrofonljud från ljudkortet (före brusreducering/AGC/nivåinställningar)."
++msgid ""
++"RX: Peak level of radio's audio output, TX: Peak level of microphone audio "
++"from the sound card (before noise reduction/AGC/level settings)."
++msgstr ""
++"RX: Toppnivå för radions ljudutgång, TX: Toppnivå för mikrofonljud från "
++"ljudkortet (före brusreducering/AGC/nivåinställningar)."
+ 
+ #: src/topFrame.cpp
+ msgid "Sync"
+@@ -2326,8 +2572,12 @@ msgid "FDV Reporting"
+ msgstr "FDV-rapportering"
+ 
+ #: src/topFrame.cpp
+-msgid "Quick ON/OFF for FreeDV Reporting, when enabled in Tools->Settings->Reporting."
+-msgstr "Snabb PÅ/AV för FreeDV-rapportering, när det är aktiverat i Verktyg->Inställningar->Rapportering."
++msgid ""
++"Quick ON/OFF for FreeDV Reporting, when enabled in Tools->Settings-"
++">Reporting."
++msgstr ""
++"Snabb PÅ/AV för FreeDV-rapportering, när det är aktiverat i Verktyg-"
++">Inställningar->Rapportering."
+ 
+ #: src/topFrame.cpp
+ msgid "Stats"
+@@ -2410,7 +2660,8 @@ msgid "Toggle Voice Keyer. Right-click for additional options."
+ msgstr "Växla röstnycklare. Högerklicka för fler alternativ."
+ 
+ #: src/topFrame.cpp
+-msgid "Switch between Receive and Transmit. Right-click for additional options."
++msgid ""
++"Switch between Receive and Transmit. Right-click for additional options."
+ msgstr "Växla mellan mottagning och sändning. Högerklicka för fler alternativ."
+ 
+ #: src/topFrame.h
+@@ -2427,8 +2678,14 @@ msgid "Please ensure that no other applications are accessing the port."
+ msgstr "Se till att inga andra applikationer har åtkomst till porten."
+ 
+ #: src/util.cpp
+-msgid "Please ensure that you have permission to access the port. Adding yourself to the 'dialout' group (and logging out/back in) along with reattaching your radio to your PC will typically ensure this."
+-msgstr "Se till att du har behörighet att komma åt porten. Om du lägger till dig själv i 'dialout'-gruppen (och loggar ut/åter in) tillsammans med att du återansluter din radio till din PC, säkerställer du vanligtvis detta."
++msgid ""
++"Please ensure that you have permission to access the port. Adding yourself "
++"to the 'dialout' group (and logging out/back in) along with reattaching your "
++"radio to your PC will typically ensure this."
++msgstr ""
++"Se till att du har behörighet att komma åt porten. Om du lägger till dig "
++"själv i 'dialout'-gruppen (och loggar ut/åter in) tillsammans med att du "
++"återansluter din radio till din PC, säkerställer du vanligtvis detta."
+ 
+ #: src/util.cpp
+ msgid "Please ensure that you have permission to access the port."
+@@ -2477,12 +2734,22 @@ msgid "Couldn't open: %s"
+ msgstr "Kunde inte öppna: %s"
+ 
+ #: src/voicekeyer.cpp
+-msgid "The selected voice keyer file does not have a high enough sample rate to guarantee acceptable audio quality. Please ensure that your file's sample rate is 16 kHz or greater."
+-msgstr "Den valda filen för röstnycklaren har inte tillräckligt hög samplingsfrekvens för att ge godtagbar ljudkvalitet. Se till att filens samplingsfrekvens är minst 16 kHz."
++msgid ""
++"The selected voice keyer file does not have a high enough sample rate to "
++"guarantee acceptable audio quality. Please ensure that your file's sample "
++"rate is 16 kHz or greater."
++msgstr ""
++"Den valda filen för röstnycklaren har inte tillräckligt hög "
++"samplingsfrekvens för att ge godtagbar ljudkvalitet. Se till att filens "
++"samplingsfrekvens är minst 16 kHz."
+ 
+ #: src/voicekeyer.cpp
+-msgid "The selected voice keyer file must only contain a single channel. Please use an audio editor to convert the file to a mono file."
+-msgstr "Den valda filen för röstnycklaren får bara innehålla en kanal. Använd en ljudredigerare för att konvertera filen till mono."
++msgid ""
++"The selected voice keyer file must only contain a single channel. Please use "
++"an audio editor to convert the file to a mono file."
++msgstr ""
++"Den valda filen för röstnycklaren får bara innehålla en kanal. Använd en "
++"ljudredigerare för att konvertera filen till mono."
+ 
+ #: src/voicekeyer.cpp
+ msgid "Too Many Channels"
+diff --git a/src/config/ReportingConfiguration.cpp b/src/config/ReportingConfiguration.cpp
+index a7ca7de80..12c1143ad 100644
+--- a/src/config/ReportingConfiguration.cpp
++++ b/src/config/ReportingConfiguration.cpp
+@@ -101,6 +101,7 @@ ReportingConfiguration::ReportingConfiguration()
+     , freedvReporterMsgRowForegroundColor("/Reporting/FreeDV/MsgRowForegroundColor", "#000000")
+         
+     , reportingFrequencyAsKhz("/Reporting/FrequencyAsKHz", false)
++    , reportingFrequencyAsCentre("/Reporting/FrequencyAsCentre", false)
+     , reportingDirectionAsCardinal("/Reporting/DirectionAsCardinal", false)
+     , csvLogFilePath("/Reporting/CSV/LogFilePath", wxT(""), ConfigChange::RESTARTS_REPORTING)
+ {
+@@ -247,6 +248,7 @@ void ReportingConfiguration::load(wxConfigBase* config)
+     // Note: this needs to be loaded before the frequency list so that
+     // we get the values formatted as kHz (if so configured).
+     load_(config, reportingFrequencyAsKhz);
++    load_(config, reportingFrequencyAsCentre);
+     
+     load_(config, reportingFrequencyList);
+     
+@@ -338,6 +340,7 @@ void ReportingConfiguration::save(wxConfigBase* config)
+     save_(config, useUTCForReporting);
+     
+     save_(config, reportingFrequencyAsKhz);
++    save_(config, reportingFrequencyAsCentre);
+     save_(config, reportingFrequencyList);
+     
+     save_(config, manualFrequencyReporting);
+@@ -386,9 +389,24 @@ wxString ReportingConfiguration::ListedFrequency(wxString const& text, bool asKh
+     {
+         return wxEmptyString;
+     }
++    return HzToDisplayedFrequency(hz, asKhz);
++}
++
++wxString ReportingConfiguration::HzToDisplayedFrequency(uint64_t hz, bool asKhz)
++{
+     return asKhz ? wxNumberFormatter::ToString(hz / 1000.0, 1) : wxNumberFormatter::ToString(hz / 1000000.0, 4);
+ }
+ 
++wxString ReportingConfiguration::OffsetDisplayedFrequency(wxString const& text, bool asKhz, int64_t offsetHz)
++{
++    uint64_t hz = DisplayedFrequencyToHz(text, asKhz);
++    if (hz == 0 || (offsetHz < 0 && hz <= (uint64_t)-offsetHz))
++    {
++        return wxEmptyString;
++    }
++    return HzToDisplayedFrequency((uint64_t)((int64_t)hz + offsetHz), asKhz);
++}
++
+ size_t ReportingConfiguration::SortedFrequencyIndex(std::vector<wxString> const& list, double freq)
+ {
+     size_t index = 0;
+diff --git a/src/config/ReportingConfiguration.h b/src/config/ReportingConfiguration.h
+index 9fe6868d7..f37af3d4e 100644
+--- a/src/config/ReportingConfiguration.h
++++ b/src/config/ReportingConfiguration.h
+@@ -85,6 +85,11 @@ public:
+     ConfigurationDataElement<wxString> freedvReporterMsgRowForegroundColor;
+     
+     ConfigurationDataElement<bool> reportingFrequencyAsKhz;
++
++    // Show RADE V2 centre frequencies (dial + 1.5kHz, V2 being USB only) in
++    // the GUI instead of dial frequencies. Display only: what's stored, sent
++    // to the radio, the reporters and the logs stays the dial frequency.
++    ConfigurationDataElement<bool> reportingFrequencyAsCentre;
+     ConfigurationDataElement<bool> reportingDirectionAsCardinal;
+ 
+     ConfigurationDataElement<wxString> csvLogFilePath;
+@@ -114,6 +119,15 @@ public:
+     // an entry it shows as "0.0000" -- one nothing could select to remove.
+     // Settings and the main window both add to the list through this.
+     static wxString ListedFrequency(wxString const& text, bool asKhz);
++
++    // A frequency in Hz written as the frequency list writes it (MHz to 4
++    // places, or kHz to 1).
++    static wxString HzToDisplayedFrequency(uint64_t hz, bool asKhz);
++
++    // A frequency as the frequency list writes it, moved by offsetHz (e.g.
++    // between dial and centre), written the same way; empty if it isn't a
++    // frequency, or wouldn't be one after the move.
++    static wxString OffsetDisplayedFrequency(wxString const& text, bool asKhz, int64_t offsetHz);
+ };
+ 
+ #endif // REPORTING_CONFIGURATION_H
+diff --git a/src/config/test/ReportingFrequencyListTest.cpp b/src/config/test/ReportingFrequencyListTest.cpp
+index d404e2ddd..3eaa13834 100644
+--- a/src/config/test/ReportingFrequencyListTest.cpp
++++ b/src/config/test/ReportingFrequencyListTest.cpp
+@@ -167,6 +167,31 @@ bool displayedFrequencyToHz()
+     return result;
+ }
+ 
++// Moving a listed frequency between dial and centre (the list's kept as
++// dial frequencies, and may be shown as centre ones) gives one written the
++// same way, and back again; nothing below 0 Hz, nor from what isn't one.
++bool offsetDisplayedFrequency()
++{
++    auto off = [](const char* text, bool asKhz, int64_t offsetHz) { return ReportingConfiguration::OffsetDisplayedFrequency(text, asKhz, offsetHz); };
++    bool result = true;
++    result &= off("14.2360", false, 1500) == "14.2375";
++    result &= off("14.2375", false, -1500) == "14.2360";
++    result &= off("14236.0", true, 1500) == "14237.5";
++    result &= off("14237.5", true, -1500) == "14236.0";
++    result &= off("7.1770", false, 0) == "7.1770";
++    result &= off("1.0", true, -1500).IsEmpty();
++    result &= off("1.5", true, -1500).IsEmpty();
++    result &= off("abc", false, 1500).IsEmpty();
++    result &= off("", false, 1500).IsEmpty();
++    return result;
++}
++
++bool hzToDisplayedFrequency()
++{
++    return ReportingConfiguration::HzToDisplayedFrequency(14237500, false) == "14.2375" &&
++           ReportingConfiguration::HzToDisplayedFrequency(14237500, true) == "14237.5";
++}
++
+ // Only what FreeDV writes loads from the file: anything else written there
+ // (a sign, a word, a number too big to be a frequency) is dropped, and digits
+ // below 1 Hz are ignored.
+@@ -255,5 +280,7 @@ int main()
+     executeTestCase("loadDropsWhatTheListCannotShow (MHz)", []() { return loadDropsWhatTheListCannotShow(false); });
+     executeTestCase("loadDropsWhatTheListCannotShow (kHz)", []() { return loadDropsWhatTheListCannotShow(true); });
+     executeTestCase("listedFrequency", listedFrequency);
++    executeTestCase("offsetDisplayedFrequency", offsetDisplayedFrequency);
++    executeTestCase("hzToDisplayedFrequency", hzToDisplayedFrequency);
+     return testResult();
+ }
+diff --git a/src/defines.h b/src/defines.h
+index 94c16dc73..445e54288 100644
+--- a/src/defines.h
++++ b/src/defines.h
+@@ -52,6 +52,7 @@
+ #define MIN_F_HZ            0       // min freq on Waterfall and Spectrum
+ #define MAX_F_HZ            3000    // max freq on Waterfall and Spectrum
+ #define STEP_F_HZ           500     // major (e.g. text legend) freq step on Waterfall and Spectrum graticule
++#define CENTRE_F_HZ         ((MAX_F_HZ - MIN_F_HZ) / 2.0f) // labelled 0 when Waterfall and Spectrum label from the centre
+ #define STEP_MINOR_F_HZ     100     // minor (ticks) freq step on Waterfall and Spectrum graticule
+ #define WATERFALL_SECS_Y    30      // number of seconds represented by y axis of waterfall
+ #define WATERFALL_SECS_STEP 5       // graticule y axis steps of waterfall
+diff --git a/src/gui/controls/MsgListPopup.cpp b/src/gui/controls/MsgListPopup.cpp
+index b8c467d5a..1afa4a4a0 100644
+--- a/src/gui/controls/MsgListPopup.cpp
++++ b/src/gui/controls/MsgListPopup.cpp
+@@ -74,6 +74,7 @@ wxString MsgListPopup::GetStringValue() const
+ void MsgListPopup::OnPopup()
+ {
+     picked_ = false;
++    updateItemToolTip_(wxNOT_FOUND);
+     SetStringValue(GetComboCtrl()->GetValue());
+ 
+     if (!options_.openAbove)
+@@ -140,9 +141,23 @@ void MsgListPopup::OnMouseMove(wxMouseEvent& event)
+     int item = HitTest(event.GetPosition());
+     if (item != wxNOT_FOUND)
+         SetSelection(item);
++    updateItemToolTip_(item);
+     event.Skip();
+ }
+ 
++void MsgListPopup::updateItemToolTip_(int item)
++{
++    if (!itemToolTip_ || item == toolTipItem_)
++        return;
++    toolTipItem_ = item;
++
++    wxString tip = _("Right click for more options");
++    wxString itemTip = item != wxNOT_FOUND ? itemToolTip_(item) : wxString();
++    if (!itemTip.IsEmpty())
++        tip = itemTip + wxT("\n") + tip;
++    SetToolTip(tip);
++}
++
+ void MsgListPopup::OnRightDown(wxMouseEvent& event)
+ {
+     // Select the item under the cursor for visual feedback; defer
+diff --git a/src/gui/controls/MsgListPopup.h b/src/gui/controls/MsgListPopup.h
+index a51e9e49e..912a6dfcb 100644
+--- a/src/gui/controls/MsgListPopup.h
++++ b/src/gui/controls/MsgListPopup.h
+@@ -32,6 +32,7 @@ class MsgListPopup : public wxListBox, public wxComboPopup
+ public:
+     using ContextMenuCallback = std::function<void(int)>;
+     using DeleteKeyCallback = std::function<void(int)>;
++    using ItemToolTipCallback = std::function<wxString(int)>;
+ 
+     struct Options
+     {
+@@ -48,6 +49,10 @@ public:
+     // is open. The list stays open.
+     void SetDeleteKeyCallback(DeleteKeyCallback onDeleteKey) { onDeleteKey_ = std::move(onDeleteKey); }
+ 
++    // Gives an extra line for the list's tooltip while the pointer's over an
++    // item (or an empty string for none).
++    void SetItemToolTipCallback(ItemToolTipCallback itemToolTip) { itemToolTip_ = std::move(itemToolTip); }
++
+     bool Create(wxWindow* parent) override;
+     wxWindow* GetControl() override { return this; }
+     void SetStringValue(const wxString& s) override;
+@@ -68,6 +73,9 @@ private:
+ 
+     ContextMenuCallback onRightClick_;
+     DeleteKeyCallback onDeleteKey_;
++    ItemToolTipCallback itemToolTip_;
++    int toolTipItem_ = wxNOT_FOUND;
++    void updateItemToolTip_(int item);
+     Options options_;
+     bool picked_ = false;
+     int pendingContextItem_ = wxNOT_FOUND;
+diff --git a/src/gui/controls/plot_spectrum.cpp b/src/gui/controls/plot_spectrum.cpp
+index f5fbf79c1..f637d233f 100644
+--- a/src/gui/controls/plot_spectrum.cpp
++++ b/src/gui/controls/plot_spectrum.cpp
+@@ -291,7 +291,8 @@ void PlotSpectrum::drawGraticuleLabels_(wxGraphicsContext* ctx)
+ 
+     int textXStep = STEP_F_HZ*freq_hz_to_px;
+     int textYStep = STEP_MAG_DB*mag_dB_to_py;
+-    snprintf(buf, STR_LENGTH, "%.1fk", ((float)MAX_F_HZ - STEP_F_HZ)/1000.0f);
++    // (The widest label: the top one, or the lowest, with its minus sign.)
++    snprintf(buf, STR_LENGTH, "%.1fk", (m_centredLabels ? (float)STEP_F_HZ - CENTRE_F_HZ : (float)MAX_F_HZ - STEP_F_HZ)/1000.0f);
+     GetTextExtent(buf, &text_w, &text_h);
+     int overlappedX = (text_w > textXStep);
+     int overlappedY = (text_h > textYStep);
+@@ -302,7 +303,15 @@ void PlotSpectrum::drawGraticuleLabels_(wxGraphicsContext* ctx)
+             x = f*freq_hz_to_px;
+             x += PLOT_BORDER + leftOffset_;
+ 
+-            snprintf(buf, STR_LENGTH, "%.1fk", f/1000.0f);
++            if (m_centredLabels && f == CENTRE_F_HZ)
++            {
++                // (The centre itself needs no units.)
++                snprintf(buf, STR_LENGTH, "0");
++            }
++            else
++            {
++                snprintf(buf, STR_LENGTH, "%.1fk", (m_centredLabels ? f - CENTRE_F_HZ : f)/1000.0f);
++            }
+             GetTextExtent(buf, &text_w, &text_h);
+             ctx->DrawText(buf, x - text_w/2, (PLOT_BORDER + bottomOffset_ - YBOTTOM_TEXT_OFFSET * 2 - text_h) / 2);
+         }
+@@ -507,6 +516,15 @@ void PlotSpectrum::OnMouseMiddleDown(wxMouseEvent&)
+     clickTune(FDMDV_FCENTRE);
+ }
+ 
++void PlotSpectrum::setCentredLabels(bool centred)
++{
++    if (centred != m_centredLabels)
++    {
++        m_centredLabels = centred;
++        Refresh();
++    }
++}
++
+ void PlotSpectrum::refreshData()
+ {
+     // Force redraw of entire control if not using RADE. This is determined
+diff --git a/src/gui/controls/plot_spectrum.h b/src/gui/controls/plot_spectrum.h
+index e1bd1354f..88f6647db 100644
+--- a/src/gui/controls/plot_spectrum.h
++++ b/src/gui/controls/plot_spectrum.h
+@@ -39,6 +39,10 @@ class PlotSpectrum : public PlotPanel
+         void setFreqScale(int n_magdB) { m_n_magdB = n_magdB; }
+ 
+         void setNumAveraging(int n) { m_numSampleAveraging = n; }
++
++        // Label frequencies from the centre of the passband (-1.5k..+1.5k)
++        // rather than across it (0..3k): with centre frequencies shown.
++        void setCentredLabels(bool centred);
+         virtual void refreshData() override;
+ 
+     protected:
+@@ -65,6 +69,7 @@ class PlotSpectrum : public PlotPanel
+         bool        m_clickTune;
+         int         m_numSampleAveraging;
+         int         leftOffset_;
++        bool        m_centredLabels = false;
+         int         bottomOffset_;
+ 
+ #if wxCHECK_VERSION(3,2,0)
+diff --git a/src/gui/controls/plot_waterfall.cpp b/src/gui/controls/plot_waterfall.cpp
+index 1e7b17aef..74a8acbe0 100644
+--- a/src/gui/controls/plot_waterfall.cpp
++++ b/src/gui/controls/plot_waterfall.cpp
+@@ -244,6 +244,16 @@ bool PlotWaterfall::repaintAll_(wxPaintEvent&)
+     return false;
+ }               
+     
++void PlotWaterfall::setCentredLabels(bool centred)
++{
++    if (centred != m_centredLabels)
++    {
++        m_centredLabels = centred;
++        graticuleLabelsValid_ = false;
++        Refresh();
++    }
++}
++
+ void PlotWaterfall::refreshData()
+ {
+     // Force redraw of entire control if not using RADE. This is determined
+@@ -342,7 +352,8 @@ void PlotWaterfall::rebuildGraticuleLabels_()
+ 
+     // Check if small screen size means text will overlap
+     int textXStep = STEP_F_HZ * freq_hz_to_px;
+-    snprintf(buf, STR_LENGTH, "%.1fk", ((float)MAX_F_HZ - STEP_F_HZ)/1000.0f);
++    // (The widest label: the top one, or the lowest, with its minus sign.)
++    snprintf(buf, STR_LENGTH, "%.1fk", (m_centredLabels ? (float)STEP_F_HZ - CENTRE_F_HZ : (float)MAX_F_HZ - STEP_F_HZ)/1000.0f);
+     GetTextExtent(buf, &text_w, &text_h);
+     bool overlappedX = (text_w > textXStep);
+ 
+@@ -353,7 +364,15 @@ void PlotWaterfall::rebuildGraticuleLabels_()
+             int x = f*freq_hz_to_px;
+             x += PLOT_BORDER + leftOffset_;
+ 
+-            snprintf(buf, STR_LENGTH, "%.1fk", f/1000.0f);
++            if (m_centredLabels && f == CENTRE_F_HZ)
++            {
++                // (The centre itself needs no units.)
++                snprintf(buf, STR_LENGTH, "0");
++            }
++            else
++            {
++                snprintf(buf, STR_LENGTH, "%.1fk", (m_centredLabels ? f - CENTRE_F_HZ : f)/1000.0f);
++            }
+             GetTextExtent(buf, &text_w, &text_h);
+             freqLabels_.push_back({
+                 wxString(buf),
+diff --git a/src/gui/controls/plot_waterfall.h b/src/gui/controls/plot_waterfall.h
+index 76c0936a7..481da3dd4 100644
+--- a/src/gui/controls/plot_waterfall.h
++++ b/src/gui/controls/plot_waterfall.h
+@@ -65,6 +65,10 @@ class PlotWaterfall : public PlotPanel
+         void setFs(int fs) { m_modem_stats_max_f_hz = fs/2; }
+         void setColor(int color) { m_colour = color; }
+ 
++        // Label frequencies from the centre of the passband (-1.5k..+1.5k)
++        // rather than across it (0..3k): with centre frequencies shown.
++        void setCentredLabels(bool centred);
++
+         virtual void refreshData() override;
+         
+     protected:
+@@ -144,6 +148,7 @@ class PlotWaterfall : public PlotPanel
+         std::vector<GraticuleLabel> freqLabels_;
+         std::vector<GraticuleLabel> timeLabels_;
+         bool graticuleLabelsValid_;
++        bool m_centredLabels = false;
+ 
+         void        OnDoubleClickCommon(wxMouseEvent& event);
+ 
+diff --git a/src/gui/dialogs/dlg_options.cpp b/src/gui/dialogs/dlg_options.cpp
+index 8b407a529..16815259e 100644
+--- a/src/gui/dialogs/dlg_options.cpp
++++ b/src/gui/dialogs/dlg_options.cpp
+@@ -607,6 +607,21 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
+     m_ckboxFrequencyEntryAsKHz = new wxCheckBox(sb_hamlib, wxID_ANY, _("Frequency entry in kHz"), wxDefaultPosition, wxDefaultSize, wxCHK_2STATE);
+     sbSizer_hamlib->Add(m_ckboxFrequencyEntryAsKHz, 0, static_cast<int>(wxALL) | wxALIGN_LEFT, 5);
+ 
++    // Dial or centre (display only), on its own row.
++    wxSizer* freqDisplaySizer = new wxBoxSizer(wxHORIZONTAL);
++    wxString freqDisplayTip = _("Center shows and takes frequencies as the center of the signal, 1.5kHz above the USB dial, including in FreeDV Reporter's Frequency column. Analog mode always shows the dial. Only the display changes: the radio, FreeDV Reporter, PSK Reporter and logs still use the dial frequency.");
++    wxStaticText* labelFreqDisplay = new wxStaticText(sb_hamlib, wxID_ANY, _("Show frequencies as:"), wxDefaultPosition, wxDefaultSize, 0);
++    labelFreqDisplay->SetToolTip(freqDisplayTip);
++    freqDisplaySizer->Add(labelFreqDisplay, 0, static_cast<int>(wxLEFT) | static_cast<int>(wxTOP) | static_cast<int>(wxBOTTOM) | wxALIGN_CENTER_VERTICAL, 5);
++    freqDisplaySizer->AddSpacer(15);
++    m_rbFrequencyDial = new wxRadioButton(sb_hamlib, wxID_ANY, _("Dial"), wxDefaultPosition, wxDefaultSize, wxRB_GROUP);
++    m_rbFrequencyDial->SetToolTip(freqDisplayTip);
++    freqDisplaySizer->Add(m_rbFrequencyDial, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
++    m_rbFrequencyCentre = new wxRadioButton(sb_hamlib, wxID_ANY, _("Center"), wxDefaultPosition, wxDefaultSize);
++    m_rbFrequencyCentre->SetToolTip(freqDisplayTip);
++    freqDisplaySizer->Add(m_rbFrequencyCentre, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
++    sbSizer_hamlib->Add(freqDisplaySizer, 0, static_cast<int>(wxALL) | wxALIGN_LEFT, 0);
++
+     sizerRigControl->Add(sbSizer_hamlib,0, static_cast<int>(wxALL) | static_cast<int>(wxEXPAND), 5);
+     sizerRigControl->Add(
+         addRunningNote_(m_rigControlTab, _("FreeDV is running: frequency/mode control changes reconnect to the radio when applied."), "runningNoteRigControl"),
+@@ -752,7 +767,7 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
+     
+     sbSizer_PlotSettings->Add(spectrumPanelControlSizer, 0, static_cast<int>(wxALL) | static_cast<int>(wxEXPAND), 5);
+     sizerDisplay->Add(sbSizer_PlotSettings, 0, static_cast<int>(wxALL) | static_cast<int>(wxEXPAND), 5);
+-    
++
+     m_displayTab->SetSizer(sizerDisplay);
+     
+     //----------------------------------------------------------------------
+@@ -1226,6 +1241,8 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
+     m_btnSetPTTKey->SetName("settings.btnSetPTTKey");
+     m_txtTxRxDelayMilliseconds->SetName("settings.txtTxRxDelayMilliseconds");
+     m_ckboxFrequencyEntryAsKHz->SetName("settings.ckboxFrequencyEntryAsKHz");
++    m_rbFrequencyDial->SetName("settings.rbFrequencyDial");
++    m_rbFrequencyCentre->SetName("settings.rbFrequencyCentre");
+     m_ckboxTOTTimerEnabled->SetName("settings.ckboxTOTTimerEnabled");
+     m_txtTOTTimerSecs->SetName("settings.txtTOTTimerSecs");
+     m_waterfallColorScheme1->SetName("settings.waterfallColorScheme1");
+@@ -1533,10 +1550,22 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
+         m_freedvReporterMsgBackgroundColor->SetColour(msgBackgroundColor);
+         m_freedvReporterMsgForegroundColor->SetColour(msgForegroundColor);
+ 
+-        // Populate reporting frequency list.
++        // Populate reporting frequency list: kept as dial frequencies, shown
++        // as the main window shows them.
++        freqListOffsetHz_ = wxGetApp().frequencyDisplayOffsetHz();
++        bool listAsKhz = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
+         for (auto& item : editedConfig_.reportingConfiguration.reportingFrequencyList.get())
+         {
+-            m_freqList->Append(item);
++            wxString shown = freqListOffsetHz_ != 0 ? ReportingConfiguration::OffsetDisplayedFrequency(item, listAsKhz, freqListOffsetHz_) : item;
++            m_freqList->Append(shown.IsEmpty() ? item : shown);
++        }
++        if (freqListOffsetHz_ != 0)
++        {
++            m_labelEnterFreq->SetLabel(listAsKhz ? _("Enter center frequency (kHz):") : _("Enter center frequency (MHz):"));
++        }
++        else
++        {
++            m_labelEnterFreq->SetLabel(listAsKhz ? _("Enter frequency (kHz):") : _("Enter frequency (MHz):"));
+         }
+         
+         m_ckboxEnableSpacebarForPTT->SetValue(editedConfig_.enableSpaceBarForPTT);
+@@ -1560,6 +1589,8 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
+         m_ckboxEnableFreqChangesOnly->SetValue(editedConfig_.rigControlConfiguration.hamlibEnableFreqChangesOnly);
+         m_ckboxNoFreqModeChanges->SetValue(!editedConfig_.rigControlConfiguration.hamlibEnableFreqModeChanges && !editedConfig_.rigControlConfiguration.hamlibEnableFreqChangesOnly);
+         m_ckboxFrequencyEntryAsKHz->SetValue(editedConfig_.reportingConfiguration.reportingFrequencyAsKhz);
++        m_rbFrequencyDial->SetValue(!editedConfig_.reportingConfiguration.reportingFrequencyAsCentre);
++        m_rbFrequencyCentre->SetValue(editedConfig_.reportingConfiguration.reportingFrequencyAsCentre);
+         
+         /* Plot settings */
+         m_cbxNumSpectrumAveraging->SetSelection(editedConfig_.currentSpectrumAveraging);
+@@ -1697,7 +1728,13 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
+             editedConfig_.waterfallColor = 2;
+         }
+         
+-        if (editedConfig_.reportingConfiguration.reportingFrequencyAsKhz)
++        // (Says "center" when the list shows centre frequencies, as set above.)
++        if (freqListOffsetHz_ != 0)
++        {
++            m_labelEnterFreq->SetLabel(editedConfig_.reportingConfiguration.reportingFrequencyAsKhz ?
++                _("Enter center frequency (kHz):") : _("Enter center frequency (MHz):"));
++        }
++        else if (editedConfig_.reportingConfiguration.reportingFrequencyAsKhz)
+         {
+             m_labelEnterFreq->SetLabel(_("Enter frequency (kHz):"));
+         }
+@@ -1741,7 +1778,20 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
+         tmpList.reserve(m_freqList->GetCount());
+         for (unsigned int index = 0; index < m_freqList->GetCount(); index++)
+         {
+-            tmpList.push_back(m_freqList->GetString(index));
++            wxString item = m_freqList->GetString(index);
++            if (freqListOffsetHz_ != 0)
++            {
++                // Back to the dial frequency it's kept as.
++                wxString dial = ReportingConfiguration::OffsetDisplayedFrequency(
++                    item, wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz, -freqListOffsetHz_);
++                if (dial.IsEmpty())
++                {
++                    // (Below the offset: not a dial frequency there can be.)
++                    continue;
++                }
++                item = dial;
++            }
++            tmpList.push_back(item);
+         }
+         editedConfig_.reportingConfiguration.reportingFrequencyList = tmpList;
+         
+@@ -1999,6 +2049,7 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
+         // The frequency units last, as the frequency list is converted to
+         // what's stored using the units it was entered in.
+         editedConfig_.reportingConfiguration.reportingFrequencyAsKhz = m_ckboxFrequencyEntryAsKHz->GetValue();
++        editedConfig_.reportingConfiguration.reportingFrequencyAsCentre = m_rbFrequencyCentre->GetValue();
+ 
+         // Into the configuration FreeDV runs with. Settings that something
+         // running only reads at Start are then applied to it (see
+diff --git a/src/gui/dialogs/dlg_options.h b/src/gui/dialogs/dlg_options.h
+index 7080ebdbb..39e658e23 100644
+--- a/src/gui/dialogs/dlg_options.h
++++ b/src/gui/dialogs/dlg_options.h
+@@ -143,6 +143,13 @@ class OptionsDlg : public wxDialog
+         bool           m_capturingPTTKey;
+         wxTextCtrl    *m_txtTxRxDelayMilliseconds;
+         wxCheckBox    *m_ckboxFrequencyEntryAsKHz;
++        wxRadioButton *m_rbFrequencyDial;
++        wxRadioButton *m_rbFrequencyCentre;
++
++        // What the frequency list's shown moved by from the dial frequencies
++        // it's kept as (the centre offset, while the main window shows
++        // centre frequencies).
++        int64_t        freqListOffsetHz_ = 0;
+ 
+         /* Time-Out Timer options */
+         wxCheckBox    *m_ckboxTOTTimerEnabled;
+diff --git a/src/gui/dialogs/freedv_reporter.cpp b/src/gui/dialogs/freedv_reporter.cpp
+index d3c9d1c2e..78b188844 100644
+--- a/src/gui/dialogs/freedv_reporter.cpp
++++ b/src/gui/dialogs/freedv_reporter.cpp
+@@ -87,11 +87,46 @@ static bool isSortingColumn_(const wxDataViewColumn* sortingColumn, unsigned int
+     return sortingColumn != nullptr && sortingColumn->GetModelColumn() == modelCol;
+ }
+ 
++// Whether the Frequency column shows centre frequencies (Settings, Rig
++// Control, "Show frequencies as: Center") rather than dial frequencies.
++static bool showingCentreFrequency_()
++{
++    return wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsCentre;
++}
++
++// A station's dial frequency as the Frequency column shows it: the dial, or
++// with Center chosen, the RADE V2 centre (V2 is USB only, so always above the
++// dial).
++static uint64_t displayedFrequencyHz_(uint64_t dialHz)
++{
++    if (dialHz != 0 && showingCentreFrequency_())
++    {
++        return dialHz + MainApp::RADE_V2_CENTRE_OFFSET_HZ;
++    }
++    return dialHz;
++}
++
++// The Frequency column's title: its units, marked "Ctr" for centre
++// frequencies.
++static wxString frequencyColumnTitle_()
++{
++    bool asKhz = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
++    if (showingCentreFrequency_())
++    {
++        // TRANSLATORS: Abbreviation of "Center" (centre frequency).
++        return asKhz ? _("Ctr kHz") : _("Ctr MHz");
++    }
++    return asKhz ? wxT("kHz") : wxT("MHz");
++}
++
+ // A station's frequency as the Frequency column shows it, in the units chosen
+-// in Settings, followed by the sideband it's on if it's said ("14.2360 USB").
+-// (The column's sorted and filtered by the frequency itself, not this.)
+-static wxString frequencyDisplayString_(uint64_t frequencyHz, IReporter::Sideband sideband)
++// in Settings. The sideband it reports isn't shown here but in the cell's
++// tooltip (see getDialFrequencyTip()), so that USB, the sideband RADE uses,
++// isn't presented as one choice of two. (The column's sorted and filtered by
++// the frequency itself, not this.)
++static wxString frequencyDisplayString_(uint64_t dialHz)
+ {
++    uint64_t frequencyHz = displayedFrequencyHz_(dialHz);
+     wxString frequencyString;
+     if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
+     {
+@@ -101,18 +136,6 @@ static wxString frequencyDisplayString_(uint64_t frequencyHz, IReporter::Sideban
+     {
+         frequencyString = wxNumberFormatter::ToString(frequencyHz / 1000.0 / 1000.0, 4);
+     }
+-
+-    switch (sideband)
+-    {
+-        case IReporter::Sideband::USB:
+-            frequencyString += wxT(" USB");
+-            break;
+-        case IReporter::Sideband::LSB:
+-            frequencyString += wxT(" LSB");
+-            break;
+-        default:
+-            break;
+-    }
+     return frequencyString;
+ }
+ 
+@@ -150,7 +173,7 @@ void FreeDVReporterDialog::createColumn_(int col, bool visible)
+             minWidth = 70;
+             break;
+         case FREQUENCY_COL:
+-            colName = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz ? wxT("kHz") : wxT("MHz");
++            colName = frequencyColumnTitle_();
+             minWidth = 60;
+             alignment = wxALIGN_RIGHT | wxALIGN_CENTRE_VERTICAL;
+             break;
+@@ -813,14 +836,7 @@ void FreeDVReporterDialog::refreshLayout()
+     
+     // Refresh frequency units as appropriate.
+     item = getColumnForModelColId_(FREQUENCY_COL);
+-    if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
+-    {
+-        item->SetTitle("kHz");
+-    }
+-    else
+-    {
+-        item->SetTitle("MHz");
+-    }
++    item->SetTitle(frequencyColumnTitle_());
+ 
+     // Change direction/heading column label based on preferences
+     item = getColumnForModelColId_(HEADING_COL);
+@@ -1740,6 +1756,80 @@ void FreeDVReporterDialog::OnItemDoubleClick(wxDataViewEvent& event)
+     }
+ }
+ 
++void FreeDVReporterDialog::showTipWindow_(wxString const& text, wxRect rect)
++{
++#if wxCHECK_VERSION(3,3,2)
++    if (!IsActive() || tipWindow_)
++#else
++    if (!IsActive() || tipWindow_ != nullptr)
++#endif  // wxCHECK_VERSION(3,3,2)
++    {
++        return;
++    }
++
++    // Use screen coordinates to determine bounds.
++    auto pos = rect.GetPosition();
++    rect.SetPosition(ClientToScreen(pos));
++
++#if wxCHECK_VERSION(3,3,2)
++    tipWindow_ = wxTipWindow::New(m_listSpots, text, 1000, &rect);
++#else
++    tipWindow_ = new wxTipWindow(m_listSpots, text, 1000, &tipWindow_, &rect);
++#endif // wxCHECK_VERSION(3,3,2)
++    
++    tipWindow_->Connect(wxEVT_CONTEXT_MENU, wxContextMenuEventHandler(FreeDVReporterDialog::OnRightClickSpotsList), NULL, this);
++    tipWindow_->Connect(wxEVT_RIGHT_DOWN, wxMouseEventHandler(FreeDVReporterDialog::SkipMouseEvent), NULL, this);
++    tipWindow_->Connect(wxEVT_LEFT_DOWN, wxMouseEventHandler(FreeDVReporterDialog::OnLeftClickTooltip), NULL, this);
++    tipWindow_->Connect(wxEVT_MOUSEWHEEL, wxMouseEventHandler(FreeDVReporterDialog::OnMouseWheelTooltip), NULL, this);
++    
++    // Make sure we actually override behavior of needed events inside the tooltip.
++    for (auto& child : tipWindow_->GetChildren())
++    {
++        child->Connect(wxEVT_RIGHT_DOWN, wxMouseEventHandler(FreeDVReporterDialog::SkipMouseEvent), NULL, this);
++        child->Connect(wxEVT_CONTEXT_MENU, wxContextMenuEventHandler(FreeDVReporterDialog::OnRightClickSpotsList), NULL, this);
++        child->Connect(wxEVT_LEFT_DOWN, wxMouseEventHandler(FreeDVReporterDialog::OnLeftClickTooltip), NULL, this);
++        child->Connect(wxEVT_MOUSEWHEEL, wxMouseEventHandler(FreeDVReporterDialog::OnMouseWheelTooltip), NULL, this);
++    }
++}
++
++wxWindow* FreeDVReporterDialog::listToolTipWindow_()
++{
++#if defined(wxHAS_GENERIC_DATAVIEWCTRL)
++    // The rows are drawn in a child window, which needs the tooltip itself.
++    return m_listSpots->GetMainWindow();
++#else
++    return m_listSpots;
++#endif // defined(wxHAS_GENERIC_DATAVIEWCTRL)
++}
++
++void FreeDVReporterDialog::setFrequencyTip_(wxDataViewItem const& item)
++{
++    wxString text;
++    if (item.IsOk())
++    {
++        FreeDVReporterDataModel* model = (FreeDVReporterDataModel*)spotsDataModel_.get();
++        wxDataViewItem tipItem = item;
++        text = model->getDialFrequencyTip(tipItem);
++    }
++
++    // By the text rather than the row, so that a station changing frequency
++    // or sideband under the pointer updates it.
++    if (text == freqTipText_)
++    {
++        return;
++    }
++    freqTipText_ = text;
++
++    if (text != wxT(""))
++    {
++        listToolTipWindow_()->SetToolTip(text);
++    }
++    else
++    {
++        listToolTipWindow_()->UnsetToolTip();
++    }
++}
++
+ void FreeDVReporterDialog::AdjustToolTip(wxMouseEvent&)
+ {
+     const wxPoint pt = wxGetMousePosition();
+@@ -1748,8 +1838,21 @@ void FreeDVReporterDialog::AdjustToolTip(wxMouseEvent&)
+     
+     wxRect rect;
+     wxDataViewItem item;
+-    wxDataViewColumn* col;
++    wxDataViewColumn* col = nullptr;
+     m_listSpots->HitTest(wxPoint(mouseX, mouseY), item, col);
++
++    // The dial frequency tip is an ordinary tooltip, so it's set even while
++    // this window isn't active: hovering over the list from the main window
++    // still shows it.
++    if (item.IsOk() && col != nullptr && col->GetModelColumn() == FREQUENCY_COL)
++    {
++        setFrequencyTip_(item);
++    }
++    else
++    {
++        setFrequencyTip_(wxDataViewItem());
++    }
++
+     if (item.IsOk() && IsActive())
+     {
+         // Linux workaround to avoid inadvertent selections.
+@@ -1764,35 +1867,9 @@ void FreeDVReporterDialog::AdjustToolTip(wxMouseEvent&)
+         {
+             tempUserMessage_ = model->getUserMessage(item);
+             rect = m_listSpots->GetItemRect(item, col);
+-#if wxCHECK_VERSION(3,3,2)
+-            if (IsActive() && !tipWindow_ && tempUserMessage_ != wxT(""))
+-#else
+-            if (IsActive() && tipWindow_ == nullptr && tempUserMessage_ != wxT(""))
+-#endif  // wxCHECK_VERSION(3,3,2)
++            if (tempUserMessage_ != wxT(""))
+             {
+-                // Use screen coordinates to determine bounds.
+-                auto pos = rect.GetPosition();
+-                rect.SetPosition(ClientToScreen(pos));
+-
+-#if wxCHECK_VERSION(3,3,2)
+-                tipWindow_ = wxTipWindow::New(m_listSpots, tempUserMessage_, 1000, &rect);
+-#else
+-                tipWindow_ = new wxTipWindow(m_listSpots, tempUserMessage_, 1000, &tipWindow_, &rect);
+-#endif // wxCHECK_VERSION(3,3,2)
+-                
+-                tipWindow_->Connect(wxEVT_CONTEXT_MENU, wxContextMenuEventHandler(FreeDVReporterDialog::OnRightClickSpotsList), NULL, this);
+-                tipWindow_->Connect(wxEVT_RIGHT_DOWN, wxMouseEventHandler(FreeDVReporterDialog::SkipMouseEvent), NULL, this);
+-                tipWindow_->Connect(wxEVT_LEFT_DOWN, wxMouseEventHandler(FreeDVReporterDialog::OnLeftClickTooltip), NULL, this);
+-                tipWindow_->Connect(wxEVT_MOUSEWHEEL, wxMouseEventHandler(FreeDVReporterDialog::OnMouseWheelTooltip), NULL, this);
+-            
+-                // Make sure we actually override behavior of needed events inside the tooltip.
+-                for (auto& child : tipWindow_->GetChildren())
+-                {
+-                    child->Connect(wxEVT_RIGHT_DOWN, wxMouseEventHandler(FreeDVReporterDialog::SkipMouseEvent), NULL, this);
+-                    child->Connect(wxEVT_CONTEXT_MENU, wxContextMenuEventHandler(FreeDVReporterDialog::OnRightClickSpotsList), NULL, this);
+-                    child->Connect(wxEVT_LEFT_DOWN, wxMouseEventHandler(FreeDVReporterDialog::OnLeftClickTooltip), NULL, this);
+-                    child->Connect(wxEVT_MOUSEWHEEL, wxMouseEventHandler(FreeDVReporterDialog::OnMouseWheelTooltip), NULL, this);
+-                }
++                showTipWindow_(tempUserMessage_, rect);
+             }
+         }
+         else if (col->GetModelColumn() == CALLSIGN_COL)
+@@ -1811,6 +1888,35 @@ void FreeDVReporterDialog::AdjustToolTip(wxMouseEvent&)
+     }
+ }
+ 
++wxString FreeDVReporterDialog::FreeDVReporterDataModel::getDialFrequencyTip(wxDataViewItem& item)
++{
++    if (!item.IsOk())
++    {
++        return wxT("");
++    }
++    auto data = (ReporterData*)item.GetID();
++    if (data->frequency == 0)
++    {
++        return wxT("");
++    }
++
++    bool asKhz = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
++    wxString dialFreqString = ReportingConfiguration::HzToDisplayedFrequency(data->frequency, asKhz);
++    dialFreqString += asKhz ? _("kHz") : _("MHz");
++    switch (data->sideband)
++    {
++        case IReporter::Sideband::USB:
++            // TRANSLATORS: the first %s is a frequency with its units, e.g.
++            // 14.2345MHz; the second the radio's mode, e.g. USB or LSB.
++            return wxString::Format(_("%s %s dial"), dialFreqString, wxT("USB"));
++        case IReporter::Sideband::LSB:
++            return wxString::Format(_("%s %s dial"), dialFreqString, wxT("LSB"));
++        default:
++            // TRANSLATORS: %s is a frequency with its units, e.g. 14.2345MHz.
++            return wxString::Format(_("%s dial"), dialFreqString);
++    }
++}
++
+ void FreeDVReporterDialog::OnRightClickSpotsList(wxContextMenuEvent&)
+ {
+     wxDataViewEvent contextEvent;
+@@ -2814,14 +2920,15 @@ bool FreeDVReporterDialog::FreeDVReporterDataModel::isFiltered_(ReporterData* da
+                     rowNum = data->snrVal;
+                     break;
+                 case FREQUENCY_COL:
+-                    // Filter value is entered in the same display units as the column (kHz or MHz)
++                    // Filter value is entered as the column shows it: in its
++                    // units (kHz or MHz), and as dial or centre.
+                     if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
+                     {
+-                        rowNum = data->frequency / 1000.0;
++                        rowNum = displayedFrequencyHz_(data->frequency) / 1000.0;
+                     }
+                     else
+                     {
+-                        rowNum = data->frequency / 1000000.0;
++                        rowNum = displayedFrequencyHz_(data->frequency) / 1000000.0;
+                     }
+                     break;
+                 default:
+@@ -3373,7 +3480,7 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::refreshAllRows()
+     	}
+ 
+         bool updated = false;
+-        wxString frequencyString = frequencyDisplayString_(kvp.second->frequency, kvp.second->sideband);
++        wxString frequencyString = frequencyDisplayString_(kvp.second->frequency);
+         
+         updated |= kvp.second->freqString != frequencyString;
+         kvp.second->freqString = frequencyString;
+@@ -3764,7 +3871,7 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::onFrequencyChangeFn_(std::st
+                 return;
+             }
+ 
+-            wxString frequencyString = frequencyDisplayString_(frequencyHz, iter->second->sideband);
++            wxString frequencyString = frequencyDisplayString_(frequencyHz);
+             auto lastUpdateTime = makeValidTime_(lastUpdate, iter->second->lastUpdateDate);
+ 
+             auto sortingColumn = parent_->m_listSpots->GetSortingColumn();
+@@ -3806,18 +3913,9 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::onSidebandChangeFn_(std::str
+             return;
+         }
+ 
+-        // (Always comes after the frequency it's on; the server sends the
+-        // two together.)
++        // Only kept for the Frequency cell's tooltip (and for following the
++        // station's sideband on double-click): the row itself doesn't change.
+         iter->second->sideband = handler.sideband;
+-        if (iter->second->frequency > 0)
+-        {
+-            iter->second->freqString = frequencyDisplayString_(iter->second->frequency, handler.sideband);
+-        }
+-
+-        if (iter->second->isVisible)
+-        {
+-            iter->second->isPendingUpdate = true;
+-        }
+     };
+ 
+     fnQueue_.push_back(std::move(handler));
+diff --git a/src/gui/dialogs/freedv_reporter.h b/src/gui/dialogs/freedv_reporter.h
+index 6bafb0e5e..cd6138518 100644
+--- a/src/gui/dialogs/freedv_reporter.h
++++ b/src/gui/dialogs/freedv_reporter.h
+@@ -166,6 +166,17 @@ class FreeDVReporterDialog : public wxFrame
+         void DeselectItem();
+         void DeselectItem(wxMouseEvent& event);
+         void AdjustToolTip(wxMouseEvent& event);
++
++        // Shows the tip window over a list cell (the full message, or a
++        // station's dial frequency).
++        void showTipWindow_(wxString const& text, wxRect rect);
++
++        // A station's dial frequency is the list's tooltip while the
++        // pointer's over its Frequency cell. (A tooltip, not the tip window:
++        // that would sit over the cell and take the first click of a
++        // double-click, so no QSY.)
++        void setFrequencyTip_(wxDataViewItem const& item);
++        wxWindow* listToolTipWindow_();
+         void OnFilterTrackingEnable(wxCommandEvent& event);
+         void OnCopyUserMessage(wxCommandEvent& event);
+         void SkipMouseEvent(wxMouseEvent& event);
+@@ -222,6 +233,7 @@ class FreeDVReporterDialog : public wxFrame
+         wxTimer* m_resortTimer;
+         wxTimer* m_highlightClearTimer;
+         wxTimer* m_deleteTimer;
++        wxString freqTipText_;
+ 
+ #if wxCHECK_VERSION(3,3,2)
+         wxTipWindow::Ref tipWindow_;
+@@ -302,6 +314,10 @@ class FreeDVReporterDialog : public wxFrame
+                  return "";
+              }
+              
++             // A station's dial frequency and the sideband it reports, as
++             // shown over its Frequency cell, e.g. "14.2360MHz USB dial".
++             wxString getDialFrequencyTip(wxDataViewItem& item);
++
+              wxString getUserMessage(wxDataViewItem& item)
+              {
+                  if (item.IsOk())
+diff --git a/src/main.cpp b/src/main.cpp
+index 97c706c50..5acb47c5a 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -772,6 +772,26 @@ void MainApp::UnitTest_()
+     });
+ }
+ 
++int64_t MainApp::frequencyDisplayOffsetHz()
++{
++    if (!appConfiguration.reportingConfiguration.reportingFrequencyAsCentre ||
++        g_analog.load(std::memory_order_relaxed) != 0)
++    {
++        return 0;
++    }
++    return RADE_V2_CENTRE_OFFSET_HZ;
++}
++
++wxString MainApp::dialToDisplayedFrequency(uint64_t dialHz)
++{
++    bool asKhz = appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
++    if (dialHz == 0)
++    {
++        return ReportingConfiguration::HzToDisplayedFrequency(0, asKhz);
++    }
++    return ReportingConfiguration::HzToDisplayedFrequency(dialHz + frequencyDisplayOffsetHz(), asKhz);
++}
++
+ void MainApp::OnInitCmdLine(wxCmdLineParser& parser)
+ {
+     wxApp::OnInitCmdLine(parser);
+@@ -1275,14 +1295,14 @@ void MainFrame::loadConfiguration_()
+     // Adjust frequency entry labels
+     wxListItem colInfo;
+     m_lastReportedCallsignListView->GetColumn(1, colInfo);
++    updateFreqBoxLabel_();
++    updatePlotFrequencyLabels_();
+     if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
+     {
+-        m_freqBox->SetLabel(_("Radio Freq. (kHz)"));
+         colInfo.SetText(_("kHz"));
+     }
+     else
+     {
+-        m_freqBox->SetLabel(_("Radio Freq. (MHz)"));
+         colInfo.SetText(_("MHz"));
+     }
+     m_lastReportedCallsignListView->SetColumn(1, colInfo);
+@@ -1323,25 +1343,9 @@ void MainFrame::loadConfiguration_()
+     // wxString::Format() doesn't respect locale but C++ iomanip should. Use the latter instead.
+     if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency > 0)
+     {
+-        double freqFactor = 1000.0;
+-        
+-        if (!wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
+-        {
+-            freqFactor *= 1000.0;
+-        }
+-        
+-        double freq =  ((double)wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency) / freqFactor;
+-
+-        wxString sVal;
+-        if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
+-        {
+-            sVal = wxNumberFormatter::ToString(freq, 1);
+-        }
+-        else
+-        {
+-            sVal = wxNumberFormatter::ToString(freq, 4);
+-        }
+-        m_cboReportFrequency->SetValue(sVal);
++        m_cboReportFrequency->SetValue(wxGetApp().dialToDisplayedFrequency(
++            wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency));
++        updateFreqBoxTooltip_();
+     }
+ 
+     m_textBits->SetLabel(BITS_UNK_LABEL);
+@@ -4855,7 +4859,8 @@ void MainFrame::onQsyRequestUIThread_(QsyRequestArgs* args)
+         }
+     }
+         
+-    wxString freqString = reportFrequencyString_(freqHz);
++    // (As the frequency box shows it, dial or centre: it's put there below.)
++    wxString freqString = wxGetApp().dialToDisplayedFrequency(freqHz);
+     
+     wxString fullMessage = sidebandString.IsEmpty() ?
+         wxString::Format(fmtMsg, callsign, freqString) :
+@@ -4888,7 +4893,7 @@ void MainFrame::onQsyRequestUIThread_(QsyRequestArgs* args)
+         // (OnChangeReportFrequency())... Compared as OnChangeReportFrequency()
+         // does, not with what's in the box: "14.25" typed in is already
+         // 14.2500.
+-        bool frequencyChanges = freqString != reportFrequencyString_(
++        bool frequencyChanges = freqString != wxGetApp().dialToDisplayedFrequency(
+             wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency);
+         m_cboReportFrequency->SetValue(freqString);
+ 
+diff --git a/src/main.h b/src/main.h
+index d15974ad6..c5d2bb1b5 100644
+--- a/src/main.h
++++ b/src/main.h
+@@ -268,6 +268,21 @@ class MainApp : public wxApp
+                 m_followedSideband : IReporter::Sideband::UNKNOWN;
+         }
+         
++        // RADE V2's centre frequency, above the dial (V2 is USB only).
++        static constexpr int64_t RADE_V2_CENTRE_OFFSET_HZ = 1500;
++
++        // What's added to a dial frequency to show it in the GUI: the centre
++        // offset when centre frequencies are to be shown, except in analog,
++        // where the radio's SSB dial frequency is shown. Display only: FreeDV
++        // keeps, sends and logs dial frequencies.
++        int64_t frequencyDisplayOffsetHz();
++
++        // Whether the GUI's showing centre frequencies right now.
++        bool showingCentreFrequency() { return frequencyDisplayOffsetHz() != 0; }
++
++        // A dial frequency as the GUI shows it.
++        wxString dialToDisplayedFrequency(uint64_t dialHz);
++
+         bool                loadConfig();
+         bool                saveConfig();
+ 
+@@ -552,6 +567,7 @@ class MainFrame : public TopFrame
+         void OnReportFrequencyContextMenu(wxContextMenuEvent& event) override;
+         void OnReportFrequencyItemMenu(int item) override;
+         void OnReportFrequencyItemDelete(int item) override;
++        wxString ReportFrequencyItemToolTip(int item) override;
+ 
+         void OnSystemColorChanged(wxSysColourChangedEvent& event) override;
+         
+@@ -776,9 +792,11 @@ class MainFrame : public TopFrame
+         void executeOnUiThreadAndWait_(std::function<void()> fn);
+         
+         void updateReportingFreqList_();
+-        // FreeDV's frequency as shown in the frequency box.
+-        static wxString reportFrequencyString_(uint64_t hz);
+         wxString reportFrequencyListString_(wxString const& text);
++        wxString listDialString_(wxString const& shown);
++        void updateFreqBoxLabel_();
++        void updateFreqBoxTooltip_();
++        void updatePlotFrequencyLabels_();
+         void addReportFrequencyToList_(wxString const& freq);
+         
+         void initializeFreeDVReporter_();
+diff --git a/src/ongui.cpp b/src/ongui.cpp
+index 744f3f89b..25bcba603 100644
+--- a/src/ongui.cpp
++++ b/src/ongui.cpp
+@@ -16,6 +16,7 @@
+ 
+ #include "git_version.h"
+ #include "build_date.h"
++#include <wx/tooltip.h>
+ #include "gui/dialogs/dlg_filter.h"
+ #include "gui/dialogs/dlg_options.h"
+ #include "gui/dialogs/dlg_setup_wizard.h"
+@@ -280,14 +281,14 @@ void MainFrame::OnToolsOptions(wxCommandEvent& event)
+         // Adjust frequency labels on main window
+         wxListItem colInfo;
+         m_lastReportedCallsignListView->GetColumn(1, colInfo);
++        updateFreqBoxLabel_();
++        updatePlotFrequencyLabels_();
+         if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
+         {
+-            m_freqBox->SetLabel(_("Radio Freq. (kHz)"));
+             colInfo.SetText(_("kHz"));
+         }
+         else
+         {
+-            m_freqBox->SetLabel(_("Radio Freq. (MHz)"));
+             colInfo.SetText(_("MHz"));
+         }
+         m_lastReportedCallsignListView->SetColumn(1, colInfo);
+@@ -519,16 +520,8 @@ void MainFrame::onFrequencyModeChange_(IRigFrequencyController*, uint64_t freq,
+             !wxGetApp().appConfiguration.reportingConfiguration.reportingEnabled ||
+             !wxGetApp().appConfiguration.reportingConfiguration.manualFrequencyReporting))
+         {
+-            // wxString::Format() doesn't respect locale but wxNumberFormatter should. Use the latter instead.
+-            wxString freqString;            
+-            if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
+-            {
+-                freqString = wxNumberFormatter::ToString(newFreq / 1000.0, 1);
+-            }
+-            else
+-            {
+-                freqString = wxNumberFormatter::ToString(newFreq / 1000.0 / 1000.0, 4);
+-            }
++            // (Dial or centre, as the box shows it.)
++            wxString freqString = wxGetApp().dialToDisplayedFrequency(newFreq);
+             
+             // Set internal reporting frequency to ensure we don't immediately request
+             // a frequency change from the radio (i.e. if rapidly changing frequency
+@@ -550,6 +543,9 @@ void MainFrame::onFrequencyModeChange_(IRigFrequencyController*, uint64_t freq,
+             
+             m_cboReportFrequency->SetValue(freqString);
+         }
++        // (The tooltip names the radio's mode too, so it follows a mode
++        // change even when the frequency box doesn't change.)
++        updateFreqBoxTooltip_();
+         m_txtModeStatus->Refresh();
+ 
+         // Auto-save outgoing band levels, then load the new band's levels
+@@ -597,6 +593,7 @@ void MainFrame::onRadioDisconnected_(IRigController*)
+     CallAfter([&]() {
+         m_txtModeStatus->SetLabel(_("unk"));
+         m_txtModeStatus->Enable(false);
++        updateFreqBoxTooltip_();
+ 
+         // Nothing's known about the sideband without the radio.
+         reportSideband_(IReporter::Sideband::UNKNOWN);
+@@ -1983,6 +1980,14 @@ void MainFrame::OnTogBtnAnalogClick (wxCommandEvent& event)
+         rigController->setMode(currentMode);
+     }
+ 
++    // Centre frequencies aren't shown in analog (the radio's SSB dial is), so
++    // the box, the list and the plots' labels change over with it.
++    if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsCentre)
++    {
++        updateReportingFreqList_();
++        updatePlotFrequencyLabels_();
++    }
++
+     g_State.store(0, std::memory_order_release);
+     g_prev_State.store(0, std::memory_order_release);;
+     freedvInterface.getCurrentRxModemStats()->snr_est = 0;
+@@ -2157,7 +2162,7 @@ void MainFrame::OnChangeReportFrequency( wxCommandEvent& )
+     wxString freqStr = m_cboReportFrequency->GetValue();
+     auto oldFreq = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency.get();
+ 
+-    wxString oldFreqString = reportFrequencyString_(oldFreq);
++    wxString oldFreqString = wxGetApp().dialToDisplayedFrequency(oldFreq);
+ 
+     // Whether what's in the box can be used: empty (no frequency) or a
+     // frequency.
+@@ -2169,6 +2174,10 @@ void MainFrame::OnChangeReportFrequency( wxCommandEvent& )
+             freqStr, wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz);
+         hz = (hz + 50) / 100 * 100;
+ 
++        // A centre frequency in the box is the dial below it.
++        auto offset = (uint64_t)wxGetApp().frequencyDisplayOffsetHz();
++        hz = hz > offset ? hz - offset : 0;
++
+         if (hz > 0)
+         {
+             wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency = hz;
+@@ -2220,6 +2229,8 @@ void MainFrame::OnChangeReportFrequency( wxCommandEvent& )
+         }
+     }
+ 
++    updateFreqBoxTooltip_();
++
+     if (m_reporterDialog != nullptr)
+     {
+         m_reporterDialog->refreshQSYButtonState();
+@@ -2282,12 +2293,6 @@ void MainFrame::OnCenterRx(wxCommandEvent&)
+ 
+ // The frequency typed or shown in the box as the predefined list shows it
+ // (rounded to 100 Hz, as it's used), or empty if it isn't a frequency.
+-wxString MainFrame::reportFrequencyString_(uint64_t hz)
+-{
+-    return wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz ?
+-        wxNumberFormatter::ToString(hz / 1000.0, 1) : wxNumberFormatter::ToString(hz / 1000.0 / 1000.0, 4);
+-}
+-
+ wxString MainFrame::reportFrequencyListString_(wxString const& text)
+ {
+     return ReportingConfiguration::ListedFrequency(
+@@ -2298,16 +2303,18 @@ wxString MainFrame::reportFrequencyListString_(wxString const& text)
+ // predefined list in its place in ascending order, and saves the list.
+ void MainFrame::addReportFrequencyToList_(wxString const& freq)
+ {
++    // The list's kept as dial frequencies, whichever the box shows.
++    wxString dialFreq = listDialString_(freq);
+     double value = 0;
+-    wxNumberFormatter::FromString(freq, &value);
++    wxNumberFormatter::FromString(dialFreq, &value);
+ 
+     auto list = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyList.get();
+-    if (std::find(list.begin(), list.end(), freq) != list.end())
++    if (dialFreq.IsEmpty() || std::find(list.begin(), list.end(), dialFreq) != list.end())
+     {
+         return;
+     }
+     size_t index = ReportingConfiguration::SortedFrequencyIndex(list, value);
+-    list.insert(list.begin() + index, freq);
++    list.insert(list.begin() + index, dialFreq);
+     wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyList = list;
+     wxGetApp().appConfiguration.save(pConfig);
+ 
+@@ -2325,7 +2332,7 @@ void MainFrame::OnReportFrequencyContextMenu(wxContextMenuEvent&)
+ 
+     wxString freq = reportFrequencyListString_(m_cboReportFrequency->GetValue());
+     auto const& list = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyList.get();
+-    bool listed = std::find(list.begin(), list.end(), freq) != list.end();
++    bool listed = std::find(list.begin(), list.end(), listDialString_(freq)) != list.end();
+     wxString units = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz ? _("kHz") : _("MHz");
+ 
+     wxMenu menu;
+@@ -2400,7 +2407,7 @@ void MainFrame::OnReportFrequencyItemDelete(int item)
+         return;
+     }
+ 
+-    wxString freq = m_reportFrequencyList->GetString(item);
++    wxString freq = listDialString_(m_reportFrequencyList->GetString(item));
+     auto list = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyList.get();
+     auto it = std::find(list.begin(), list.end(), freq);
+     if (it != list.end())
+@@ -2415,42 +2422,112 @@ void MainFrame::OnReportFrequencyItemDelete(int item)
+ 
+ void MainFrame::updateReportingFreqList_()
+ {
+-    uint64_t prevFreqInt = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency;
++    wxString prevSelected = wxGetApp().dialToDisplayedFrequency(
++        wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency);
++    m_reportFrequencyList->Clear();
+ 
+-    double freq =  ((double)prevFreqInt)/1000.0;
+-    if (!wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
++    // Stored as dial frequencies; shown as the box shows them.
++    bool asKhz = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
++    auto offset = wxGetApp().frequencyDisplayOffsetHz();
++    for (auto& item : wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyList.get())
+     {
+-        freq /= 1000.0;
++        wxString shown = offset != 0 ? ReportingConfiguration::OffsetDisplayedFrequency(item, asKhz, offset) : item;
++        m_reportFrequencyList->Append(shown.IsEmpty() ? item : shown);
+     }
+ 
+-    wxString prevSelected;    
+-    if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
++    m_reportFrequencyList->SetStringValue(prevSelected);
++    m_cboReportFrequency->SetValue(prevSelected);
++    
++    // Update associated label if the units or dial/centre have changed
++    updateFreqBoxLabel_();
++}
++
++// A frequency as the list in the box shows it, as the list's kept: dial.
++wxString MainFrame::listDialString_(wxString const& shown)
++{
++    auto offset = wxGetApp().frequencyDisplayOffsetHz();
++    if (offset == 0)
+     {
+-        prevSelected = wxNumberFormatter::ToString(freq, 1);
++        return shown;
++    }
++    return ReportingConfiguration::OffsetDisplayedFrequency(
++        shown, wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz, -offset);
++}
++
++void MainFrame::updateFreqBoxLabel_()
++{
++    bool asKhz = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
++    if (wxGetApp().showingCentreFrequency())
++    {
++        m_freqBox->SetLabel(asKhz ? _("Center Freq. (kHz)") : _("Center Freq. (MHz)"));
+     }
+     else
+     {
+-        prevSelected = wxNumberFormatter::ToString(freq, 4);
++        m_freqBox->SetLabel(asKhz ? _("Radio Freq. (kHz)") : _("Radio Freq. (MHz)"));
+     }
+-    m_reportFrequencyList->Clear();
+ 
+-    for (auto& item : wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyList.get())
++    updateFreqBoxTooltip_();
++}
++
++// With centre frequencies shown, each frequency in the open list gives its
++// dial frequency in the list's tooltip, as the box does (USB: the dial the
++// centre's worked out from).
++wxString MainFrame::ReportFrequencyItemToolTip(int item)
++{
++    auto const& list = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyList.get();
++    if (!wxGetApp().showingCentreFrequency() || item < 0 || item >= (int)list.size())
+     {
+-        m_reportFrequencyList->Append(item);
++        return wxEmptyString;
+     }
+ 
+-    m_reportFrequencyList->SetStringValue(prevSelected);
+-    m_cboReportFrequency->SetValue(prevSelected);
+-    
+-    // Update associated label if the units have changed
+-    if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
++    bool asKhz = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
++    uint64_t dialHz = ReportingConfiguration::DisplayedFrequencyToHz(list[item], asKhz);
++    if (dialHz == 0)
+     {
+-        m_freqBox->SetLabel(_("Radio Freq. (kHz)"));
++        return wxEmptyString;
+     }
+-    else
++    wxString dialFreqString = ReportingConfiguration::HzToDisplayedFrequency(dialHz, asKhz);
++    dialFreqString += asKhz ? _("kHz") : _("MHz");
++    return wxString::Format(_("%s %s dial"), dialFreqString, wxT("USB"));
++}
++
++// With centre frequencies shown, the radio's dial frequency goes in the box's
++// tooltip, with the mode the radio reports (as the mode status beside Clear
++// shows it, e.g. a wrong "LSB"), or USB, the mode the centre is worked out
++// for, when the radio's mode isn't known.
++void MainFrame::updateFreqBoxTooltip_()
++{
++    auto freq = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency.get();
++    if (freq == 0 || !wxGetApp().showingCentreFrequency())
+     {
+-        m_freqBox->SetLabel(_("Radio Freq. (MHz)"));
++        m_cboReportFrequency->UnsetToolTip();
++        return;
+     }
++
++    wxString dialFreqString = ReportingConfiguration::HzToDisplayedFrequency(
++        freq, wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz);
++    dialFreqString += wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz ? _("kHz") : _("MHz");
++
++    // A new wxToolTip each time: wxComboCtrl only passes its tooltip on to
++    // the text box and button inside it when the tooltip object is set, so
++    // changing the text of the existing one would leave theirs out of date.
++    // (Just the sideband: USB-D is still a USB dial. The mode status keeps
++    // the "-D".)
++    wxString modeString = m_txtModeStatus->IsEnabled() ? m_txtModeStatus->GetLabel() : wxString(wxT("USB"));
++    modeString.EndsWith(wxT("-D"), &modeString);
++
++    // TRANSLATORS: the first %s is a frequency with its units, e.g.
++    // 14.2345MHz; the second the radio's mode, e.g. USB or LSB.
++    m_cboReportFrequency->SetToolTip(new wxToolTip(wxString::Format(_("%s %s dial"), dialFreqString, modeString)));
++}
++
++// The spectrum and waterfall label their frequencies from the centre while
++// centre frequencies are shown, and across the audio passband otherwise.
++void MainFrame::updatePlotFrequencyLabels_()
++{
++    bool centred = wxGetApp().showingCentreFrequency();
++    m_panelSpectrum->setCentredLabels(centred);
++    m_panelWaterfall->setCentredLabels(centred);
+ }
+ 
+ void MainFrame::OnResetMicSpkrLevel(wxMouseEvent&)
+diff --git a/src/test_agent.cpp b/src/test_agent.cpp
+index 2d87d4632..9e5123bb3 100644
+--- a/src/test_agent.cpp
++++ b/src/test_agent.cpp
+@@ -2075,6 +2075,7 @@ void TestAgent::commandGetState_(yyjson_val* id)
+     AddString_(doc, reporting, "reportingCallsign", reportingConfig.reportingCallsign.get());
+     AddString_(doc, reporting, "reportingGridSquare", reportingConfig.reportingGridSquare.get());
+     yyjson_mut_obj_add_uint(doc, reporting, "reportingFrequency", reportingConfig.reportingFrequency.get());
++    yyjson_mut_obj_add_bool(doc, reporting, "reportingFrequencyAsCentre", reportingConfig.reportingFrequencyAsCentre.get());
+     yyjson_mut_obj_add_bool(doc, reporting, "freedvReporterEnabled", reportingConfig.freedvReporterEnabled.get());
+     yyjson_mut_obj_add_bool(doc, reporting, "pskReporterEnabled", reportingConfig.pskReporterEnabled.get());
+     yyjson_mut_obj_add_bool(doc, reporting, "freedvReporterForcedOff", reportingConfig.freedvReporterForcedOff.get());
+diff --git a/src/topFrame.cpp b/src/topFrame.cpp
+index 9453869ea..90c4a2a2d 100644
+--- a/src/topFrame.cpp
++++ b/src/topFrame.cpp
+@@ -814,6 +814,7 @@ TopFrame::TopFrame(wxWindow* parent, wxWindowID id, const wxString& title, const
+     m_reportFrequencyList = new MsgListPopup([this](int item) { OnReportFrequencyItemMenu(item); }, freqListOptions);
+     m_cboReportFrequency->SetPopupControl(m_reportFrequencyList);
+     m_reportFrequencyList->SetDeleteKeyCallback([this](int item) { OnReportFrequencyItemDelete(item); });
++    m_reportFrequencyList->SetItemToolTipCallback([this](int item) { return ReportFrequencyItemToolTip(item); });
+     m_cboReportFrequency->SetPopupMaxHeight(300);
+     m_cboReportFrequency->SetMinSize(wxSize(150,-1));
+     txtReportFreqSizer->Add(m_cboReportFrequency, 1, static_cast<int>(wxALL), 5);
+diff --git a/src/topFrame.h b/src/topFrame.h
+index 119cf3727..f1adfb042 100644
+--- a/src/topFrame.h
++++ b/src/topFrame.h
+@@ -229,6 +229,7 @@ class TopFrame : public wxFrame
+         virtual void OnReportFrequencyContextMenu(wxContextMenuEvent& event) { event.Skip(); }
+         virtual void OnReportFrequencyItemMenu(int) { }
+         virtual void OnReportFrequencyItemDelete(int) { }
++        virtual wxString ReportFrequencyItemToolTip(int) { return wxEmptyString; }
+ 
+         virtual void OnSystemColorChanged(wxSysColourChangedEvent& event) { event.Skip(); }
+                 
+diff --git a/test/gui/test_reporter.py b/test/gui/test_reporter.py
+index bcf122e1d..a15ae6625 100644
+--- a/test/gui/test_reporter.py
++++ b/test/gui/test_reporter.py
+@@ -1154,9 +1154,7 @@ def test_row_actions():
+             app.activate_row(LIST, (CALLSIGN, "K1ABC"))
+             app.wait_until(lambda: app.get("main.cboReportFrequency")["value"] == "7.1770", timeout=15,
+                            description="FreeDV's radio to be tuned to K1ABC's frequency")
+-            # (Followed by the radio's sideband, with a server that passes
+-            # that on.)
+-            wait_for_cell(app, CALLSIGN_OF_FREEDV, FREQUENCY, lambda text: text.split(" ")[0] == "7.1770", timeout=45)
++            wait_for_cell(app, CALLSIGN_OF_FREEDV, FREQUENCY, "7.1770", timeout=45)
+             check_equal([row[CALLSIGN] for row in app.rows(LIST) if row["selected"]], [],
+                         "Selected station after double-clicking")
+             app.activate_row(LIST, (CALLSIGN, "VK5DGR"))
+@@ -2880,6 +2878,109 @@ def test_frequency_in_khz():
+ 
+             quit_and_check_log(app)
+ 
++def test_centre_frequency_column():
++    """With centre frequencies chosen (Settings, Rig Control, "Show
++    frequencies as: Center"), the Frequency column shows each station's
++    centre, dial + 1.5kHz, with no sideband, titled "Ctr MHz"; filters take
++    centre frequencies and sorting is unchanged. With Dial it's as before.
++    Either way, hovering over a station's frequency shows its dial frequency
++    as a tooltip, even while the FreeDV Reporter window isn't the active one."""
++    def frequency_title(app):
++        return [column for column in app.columns(LIST) if column["id"] == FREQUENCY][0]["title"].strip()
++
++    def set_filter(app, column, operator, value):
++        app.column_context_menu(LIST, column, choose=operator)
++        app.wait_for_window("@Set Column Filter")
++        app.set_value("@Set Column Filter/wxTextCtrl", value)
++        app.click("@Set Column Filter/OK")
++        app.wait_for_window_closed("@Set Column Filter")
++        app.activate("reporter")
++
++    def list_tooltip():
++        return app.get(LIST).get("tooltip")
++
++    with ReporterServer() as server:
++        k1abc = server.station("K1ABC", "FN42")
++        k1abc.set_frequency(14236000, sideband="USB")
++        server.station("W6XYZ", "DM13").set_frequency(7174000)
++
++        with freedvtest.start(settings=reporter_settings(server.hostname,
++                                                         **{"/Reporting/FrequencyAsCentre": True})) as app:
++            open_reporter(app)
++            wait_for_callsigns(app, ["W6XYZ", "K1ABC"])
++            check_equal(frequency_title(app), "Ctr MHz", "Frequency column title")
++            wait_for_cell(app, "K1ABC", FREQUENCY, "14.2375")
++            wait_for_cell(app, "W6XYZ", FREQUENCY, "7.1755")
++
++            # Hovering over a Frequency cell gives the station's dial
++            # frequency, and its sideband where it's reported, as the list's
++            # tooltip (a tooltip rather than a tip window over the cell, so
++            # that a double-click there still reaches the list). (On Windows
++            # the tooltip is on the list's inner window, which isn't checked.)
++            app.activate("reporter")
++            app.hover_row(LIST, (CALLSIGN, "K1ABC"), FREQUENCY)
++            if sys.platform.startswith("linux"):
++                app.wait_until(lambda: list_tooltip() in ("14.2360MHz USB dial", "14.2360MHz dial"), 5,
++                               "K1ABC's dial frequency as the list's tooltip")
++            app.hover_row(LIST, (CALLSIGN, "W6XYZ"), FREQUENCY)
++            if sys.platform.startswith("linux"):
++                app.wait_until(lambda: list_tooltip() == "7.1740MHz dial", 5,
++                               "W6XYZ's dial frequency as the list's tooltip")
++            app.hover_row(LIST, (CALLSIGN, "W6XYZ"), CALLSIGN)
++            if sys.platform.startswith("linux"):
++                app.wait_until(lambda: list_tooltip() is None, 5, "no tooltip off the Frequency column")
++            check_equal([row[CALLSIGN] for row in app.rows(LIST) if row["selected"]], [],
++                        "Selected stations after hovering frequencies")
++
++            # Filters are given as centre frequencies: 14.2370 is above
++            # K1ABC's dial but below its centre.
++            set_filter(app, FREQUENCY, ">= (Greater or equal to)", "14.2370")
++            wait_for_callsigns(app, ["K1ABC"])
++            app.column_context_menu(LIST, FREQUENCY, choose="Clear Column Filter")
++            wait_for_callsigns(app, ["W6XYZ", "K1ABC"])
++
++            # Sorted as by the dial frequency. (From another order first, so
++            # that each click changes what's listed; and not so quickly after
++            # one another that two clicks make a double-click.)
++            app.click_column(LIST, CALLSIGN)
++            wait_for_callsigns(app, ["K1ABC", "W6XYZ"])
++            time.sleep(1)
++            app.click_column(LIST, FREQUENCY)
++            check_equal(sort_order(app), (FREQUENCY, True), "Sort order after clicking Ctr MHz")
++            wait_for_callsigns(app, ["W6XYZ", "K1ABC"])
++
++            # Frequency changes come out as centres too.
++            k1abc.set_frequency(18118000, sideband="USB")
++            wait_for_cell(app, "K1ABC", FREQUENCY, "18.1195")
++            quit_and_check_log(app)
++
++        # With Dial, the column is as it always was.
++        with freedvtest.start(settings=reporter_settings(server.hostname,
++                                                         **{"/Reporting/FrequencyAsCentre": False})) as app:
++            open_reporter(app)
++            app.wait_until(lambda: sorted(callsigns(app)) == ["K1ABC", "W6XYZ"], 15,
++                           "K1ABC and W6XYZ to be listed")
++            check_equal(frequency_title(app), "MHz", "Frequency column title")
++            wait_for_cell(app, "K1ABC", FREQUENCY, lambda text: text.startswith("18.1180"))
++
++            # The dial frequency tip is there too.
++            app.activate("reporter")
++            app.hover_row(LIST, (CALLSIGN, "K1ABC"), FREQUENCY)
++            if sys.platform.startswith("linux"):
++                app.wait_until(lambda: list_tooltip() in ("18.1180MHz USB dial", "18.1180MHz dial"), 5,
++                               "K1ABC's dial frequency as the list's tooltip")
++            app.hover_row(LIST, (CALLSIGN, "K1ABC"), CALLSIGN)
++            if sys.platform.startswith("linux"):
++                app.wait_until(lambda: list_tooltip() is None, 5, "no tooltip off the Frequency column")
++
++            # And while the main window is the active one.
++            app.activate("main")
++            app.hover_row(LIST, (CALLSIGN, "K1ABC"), FREQUENCY)
++            if sys.platform.startswith("linux"):
++                app.wait_until(lambda: list_tooltip() in ("18.1180MHz USB dial", "18.1180MHz dial"), 5,
++                               "K1ABC's dial frequency as the list's tooltip with the main window active")
++            quit_and_check_log(app)
++
+ def require_sidebands(viewer, callsign):
+     """Skips the scenario if the server doesn't pass on the sideband of a
+     station that's just reported one (servers from before it was)."""
+@@ -2910,8 +3011,17 @@ def radio_settings(server, radio):
+ 
+ def test_sideband():
+     """The sideband each station's radio is on (USB or LSB), where it says:
+-    shown after its frequency, and FreeDV's own reported from its radio's
+-    mode, following the radio."""
++    shown in the tooltip over its frequency (not in the cell, which is just
++    the frequency), and FreeDV's own reported from its radio's mode,
++    following the radio."""
++    def frequency_tip(app, callsign, expected, description):
++        """Hovers over a station's frequency until its tooltip is as
++        expected. (Linux only: elsewhere the tooltip is on a window that
++        isn't checked.)"""
++        app.hover_row(LIST, (CALLSIGN, callsign), FREQUENCY)
++        if sys.platform.startswith("linux"):
++            app.wait_until(lambda: app.get(LIST).get("tooltip") == expected, 30, description)
++
+     with ReporterServer() as server:
+         probe = server.station("K1ABC", "FN42")
+         probe.set_frequency(14236000, "USB")
+@@ -2927,18 +3037,26 @@ def test_sideband():
+             with audio_devices(), freedvtest.start(settings=radio_settings(server, radio)) as app:
+                 open_reporter(app)
+ 
+-                # Shown after the frequency, where the station says.
+-                wait_for_cell(app, "K1ABC", FREQUENCY, "14.2360 USB")
+-                wait_for_cell(app, "VK5DGR", FREQUENCY, "7.1770 LSB")
++                # Just the frequency in the cell; the sideband, where the
++                # station says, in the tooltip over it.
++                wait_for_cell(app, "K1ABC", FREQUENCY, "14.2360")
++                wait_for_cell(app, "VK5DGR", FREQUENCY, "7.1770")
+                 wait_for_cell(app, "W6XYZ", FREQUENCY, "28.3300")
++                app.activate("reporter")
++                frequency_tip(app, "K1ABC", "14.2360MHz USB dial", "K1ABC's tooltip with USB")
++                frequency_tip(app, "VK5DGR", "7.1770MHz LSB dial", "VK5DGR's tooltip with LSB")
++                frequency_tip(app, "W6XYZ", "28.3300MHz dial", "W6XYZ's tooltip with no sideband")
+ 
+-                # A new sideband on the same frequency, then not saying.
++                # A new sideband on the same frequency, then not saying (with
++                # the pointer staying over it).
++                frequency_tip(app, "K1ABC", "14.2360MHz USB dial", "K1ABC's tooltip with USB")
+                 probe.set_frequency(14236000, "LSB")
+-                wait_for_cell(app, "K1ABC", FREQUENCY, "14.2360 LSB")
++                frequency_tip(app, "K1ABC", "14.2360MHz LSB dial", "K1ABC's tooltip after it changed to LSB")
+                 probe.set_frequency(14236000, "")
+-                wait_for_cell(app, "K1ABC", FREQUENCY, "14.2360")
++                frequency_tip(app, "K1ABC", "14.2360MHz dial", "K1ABC's tooltip after it stopped saying")
+                 probe.set_frequency(14236000, "USB")
+-                wait_for_cell(app, "K1ABC", FREQUENCY, "14.2360 USB")
++                frequency_tip(app, "K1ABC", "14.2360MHz USB dial", "K1ABC's tooltip after it changed to USB")
++                wait_for_cell(app, "K1ABC", FREQUENCY, "14.2360")
+ 
+                 # Still sorted by the frequency itself.
+                 app.click_column(LIST, FREQUENCY)
+@@ -2953,13 +3071,15 @@ def test_sideband():
+                                description="FreeDV to connect to the radio")
+                 viewer.wait_for_event("freq_change", CALLSIGN_OF_FREEDV,
+                                       where=lambda data: data.get("sideband") == "USB", timeout=20)
+-                wait_for_cell(app, CALLSIGN_OF_FREEDV, FREQUENCY, "14.2360 USB", timeout=30)
++                wait_for_cell(app, CALLSIGN_OF_FREEDV, FREQUENCY, "14.2360", timeout=30)
++                app.activate("reporter")
++                frequency_tip(app, CALLSIGN_OF_FREEDV, "14.2360MHz USB dial", "FreeDV's own tooltip with USB")
+ 
+                 # Following the radio: on LSB, then a mode that has neither.
+                 radio.command("M LSB 2400")
+                 viewer.wait_for_event("freq_change", CALLSIGN_OF_FREEDV,
+                                       where=lambda data: data.get("sideband") == "LSB", timeout=20)
+-                wait_for_cell(app, CALLSIGN_OF_FREEDV, FREQUENCY, "14.2360 LSB", timeout=30)
++                frequency_tip(app, CALLSIGN_OF_FREEDV, "14.2360MHz LSB dial", "FreeDV's own tooltip with LSB")
+                 # (Each sent with the frequency it's on.)
+                 frequencies = [data["freq"] for data in viewer.events("freq_change", CALLSIGN_OF_FREEDV)
+                                if data.get("sideband") in ("USB", "LSB")]
+@@ -2968,7 +3088,8 @@ def test_sideband():
+                 radio.command("M AM 6000")
+                 viewer.wait_for_event("freq_change", CALLSIGN_OF_FREEDV,
+                                       where=lambda data: data.get("sideband") == "", timeout=20)
+-                wait_for_cell(app, CALLSIGN_OF_FREEDV, FREQUENCY, "14.2360", timeout=30)
++                frequency_tip(app, CALLSIGN_OF_FREEDV, "14.2360MHz dial", "FreeDV's own tooltip with no sideband")
++                wait_for_cell(app, CALLSIGN_OF_FREEDV, FREQUENCY, "14.2360")
+ 
+                 stop_modem(app)
+                 quit_and_check_log(app, with_hamlib=True)
+@@ -3223,6 +3344,7 @@ SCENARIOS = {
+     "new_callsign": test_new_callsign,
+     "refused_callsign": test_refused_callsign,
+     "sort_every_column": test_sort_every_column,
++    "centre_frequency_column": test_centre_frequency_column,
+     "tied_and_missing_times": test_tied_and_missing_times,
+     "numeric_filters": test_numeric_filters,
+     "dark_appearance": test_dark_appearance,
+diff --git a/test/gui/test_settings.py b/test/gui/test_settings.py
+index 2ae7693ad..de90abcdf 100644
+--- a/test/gui/test_settings.py
++++ b/test/gui/test_settings.py
+@@ -2117,6 +2117,84 @@ def test_opened_while_running():
+             stop_modem(app)
+ 
+ 
++def test_centre_frequency_display():
++    """The Rig Control tab's Dial/Center choice: with Center, frequencies are
++    shown and entered 1.5kHz above the dial, but what's saved (and sent to
++    the radio and reporters) is still the dial frequency."""
++    def ungrouped(text):
++        return text.replace(",", "")
++
++    def offered(app):
++        return [ungrouped(item["label"]) for item in app.get("main.lbReportFrequencies")["items"]]
++
++    def frequencies(app):
++        return [ungrouped(item["label"]) for item in app.get(name("freqList"))["items"]]
++
++    def box(app):
++        return ungrouped(app.get("main.cboReportFrequency")["value"])
++
++    def tooltip(app):
++        return app.get("main.cboReportFrequency").get("tooltip")
++
++    def box_label(app):
++        return app.get("main.boxReportFrequency")["label"]
++
++    settings = {"/Reporting/FrequencyList": "7.177000,14.236000",
++                "/Reporting/Frequency": "14236000"}
++    with freedvtest.start(settings=settings) as app:
++        # Dial by default: nothing changes.
++        app.wait_for_window("main")
++        check_equal(box_label(app), "Radio Freq. (MHz)", "Frequency box label")
++        check_equal(box(app), "14.2360", "Frequency box")
++        check_equal(tooltip(app), None, "Frequency box tooltip")
++        check_equal(offered(app), ["7.1770", "14.2360"], "Frequencies offered")
++        open_settings(app, "Rig Control")
++        check_values(app, {"rbFrequencyDial": True, "rbFrequencyCentre": False})
++
++        # Center.
++        app.click(name("rbFrequencyCentre"))
++        press_ok(app)
++        check_saved(app, {"/Reporting/FrequencyAsCentre": 1, "/Reporting/Frequency": 14236000,
++                          "/Reporting/FrequencyList": "7.177000,14.236000"})
++        check_equal(box_label(app), "Center Freq. (MHz)", "Frequency box label")
++        check_equal(box(app), "14.2375", "Frequency box")
++        # No radio, so its mode isn't known: USB, which the centre assumes.
++        check_equal(tooltip(app), "14.2360MHz USB dial", "Frequency box tooltip")
++        check_equal(offered(app), ["7.1785", "14.2375"], "Frequencies offered")
++
++        # A centre frequency typed into the box is kept as its dial frequency.
++        app.set_value("main.cboReportFrequency", "10.1375")
++        app.context_menu("main.cboReportFrequency", choose="Add 10.1375MHz to list")
++        check_equal(offered(app), ["7.1785", "10.1375", "14.2375"], "Frequencies offered")
++
++        # The list in Settings shows and takes centre frequencies too.
++        open_settings(app, "Rig Control")
++        check_equal(label(app, "labelEnterFreq"), "Enter center frequency (MHz):", "Frequency entry label")
++        check_equal(frequencies(app), ["7.1785", "10.1375", "14.2375"], "Frequencies listed")
++        set_value(app, "txtCtrlNewFrequency", "18.1195")
++        app.click(name("freqListAdd"))
++        check_equal(frequencies(app), ["7.1785", "10.1375", "14.2375", "18.1195"], "Frequencies listed")
++        press_ok(app)
++        check_saved(app, {"/Reporting/FrequencyList": "7.177000,10.136000,14.236000,18.118000"})
++
++        # Back to Dial: everything as it was, with the additions at their dial
++        # frequencies.
++        open_settings(app, "Rig Control")
++        app.click(name("rbFrequencyDial"))
++        press_ok(app)
++        check_saved(app, {"/Reporting/FrequencyAsCentre": 0})
++        check_equal(box_label(app), "Radio Freq. (MHz)", "Frequency box label")
++        check_equal(box(app), "10.1360", "Frequency box")
++        check_equal(tooltip(app), None, "Frequency box tooltip")
++        check_equal(offered(app), ["7.1770", "10.1360", "14.2360", "18.1180"], "Frequencies offered")
++        open_settings(app, "Rig Control")
++        check_equal(label(app, "labelEnterFreq"), "Enter frequency (MHz):", "Frequency entry label")
++        check_equal(frequencies(app), ["7.1770", "10.1360", "14.2360", "18.1180"], "Frequencies listed")
++        press_cancel(app)
++
++        quit_and_check_log(app)
++
++
+ SCENARIOS = {
+     "buttons": test_buttons,
+     "audio": test_audio,
+@@ -2129,6 +2207,7 @@ SCENARIOS = {
+     "reporting": test_reporting,
+     "voice_keyer": test_voice_keyer,
+     "display": test_display,
++    "centre_frequency_display": test_centre_frequency_display,
+     "modem_and_debugging": test_modem_and_debugging,
+     "invalid_numbers": test_invalid_numbers,
+     "invalid_grid_square": test_invalid_grid_square,
