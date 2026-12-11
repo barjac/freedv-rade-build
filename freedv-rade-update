@@ -639,6 +639,39 @@ if (( make_exit != 0 )); then
         fi
         make_exit=$?
     fi
+    # A dependency's cached git checkout can be older than the version the
+    # backend now asks for (seen with RNNoise, 2026-12-04 and 2026-12-11).
+    # A fast Update builds with UPDATE_DISCONNECTED, so it won't fetch the
+    # new commit and stops with "Requested git ref ... is not present
+    # locally". Deleting that library's build_*-prefix folder makes the next
+    # make clone it afresh. Each library is tried once, up to three.
+    _stale_tried=""
+    for _stale_attempt in 1 2 3; do
+        (( make_exit != 0 )) || break
+        grep -q "not allowed to contact remote due to UPDATE_DISCONNECTED" "$LOGFILE" || break
+        _stale_prefix=$(grep -o '[^ ]*/build_[A-Za-z0-9_]*-prefix/tmp/build_[A-Za-z0-9_]*-gitupdate\.cmake' "$LOGFILE" \
+            | tail -1 | sed 's|/tmp/[^/]*$||')
+        # Only ever a build_*-prefix folder inside this build's _deps.
+        case "$_stale_prefix" in
+            "${basedir}/freedv-rade/freedv-gui/build_linux/_deps/"*/build_*-prefix) ;;
+            *) break ;;
+        esac
+        [[ -d "$_stale_prefix" ]] || break
+        [[ " $_stale_tried " == *" $_stale_prefix "* ]] && break
+        _stale_tried="$_stale_tried $_stale_prefix"
+        _stale_name=$(basename "$_stale_prefix" -prefix)
+        echo ""
+        echo "The cached copy of ${_stale_name#build_} is older than the version now needed,"
+        echo "and a fast Update can't download it."
+        echo "Deleting $_stale_prefix so it's fetched afresh, and retrying..."
+        rm -rf "$_stale_prefix"
+        if [[ $DEBUG == true ]]; then
+            make VERBOSE=1
+        else
+            make
+        fi
+        make_exit=$?
+    done
     if (( make_exit != 0 )) && grep -qE "FAILED -- saving rejects to file|\.rej$" "$LOGFILE"; then
         echo ""
         echo "ERROR: A source patch failed to apply while building a dependency (most likely the Opus/RADE"
