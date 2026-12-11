@@ -1,6 +1,6 @@
  # freedv-rade-build
 
-This script automates installation of FreeDV RADE in modern Linux distibutions.
+Automates installation of FreeDV RADE in modern Linux distributions.
 
 NOTE: It no longer supports earlier FreeDV sources that used Python.
 
@@ -8,8 +8,7 @@ It is currently tested in **Mageia, MX Linux, LinuxMint, LMDE, Fedora, Ubuntu, X
 
   |**Distribution**      |**Status** | **Notes** | 
   |:---              | :----: | :--- |
-  |Mageia 9          |OK    | Current stable|
-  |Mageia 10 (-dev)  |OK    | Next release  | Also now running on a RPi4b (8GB) with slight issues (WIP :)
+  |Mageia 10          |OK    | Current stable, Mageia 9 is now past EOL|
   |Linux Mint 21 & 22|OK    |               |
   |LMDE (Trixie)     |OK    |Thanks to Phil F5NLG for testing!|
   |OpenSUSE Tumbleweed|OK   |               |
@@ -27,8 +26,9 @@ It is currently tested in **Mageia, MX Linux, LinuxMint, LMDE, Fedora, Ubuntu, X
   |Arco Linux        |??    |Supported - not tetsed       |
   |RebornOS          |??    |Supported - not tetsed       |
   |ML4W OS           |OK    |Thanks to Tuyoshi JE1BTJ for testing!|
-  |Gentoo            |OK    |Thanks to W6KS for help and testing!|
-  |PiOS              |OK    |Thanks to 2D0DRM for testing (NOTE RPi models < 5 cannot handle RADE|
+  |Gentoo            |OK    |Thanks to W6KS for help and testing |
+  |PiOS on RPi5      |OK    |Thanks to 2D0DRM for testing.|
+  |PiOS on RPi4      |OK*   |* USB Audio cards need to have native 48k support and a second one must connect via a USB extender.|
   |PCLinuxOS         |OK*   |*Must not have distro hamlib development package installed as it is too old, latest upstream hamlib is built locally instead.|
 ## What it does
 If you are not interested in how this all works and just want to use it then skip to the **Using the script** section below.
@@ -102,6 +102,7 @@ Also added support for several Arch Linux based distros.
 
 - May 2026 Added support for RPi4 but only with some changes to the system default sample rate
 see **~/freedv-rade-build/rpi4-audio-howto.md** the results are excellent.
+- Dec 2026 Minor updates to README.md (this file).
 
 ## Using the script
 
@@ -134,10 +135,9 @@ Or you can launch from your user's home folder in a terminal with: './freedv-sta
 
 ## Testing new updates
 There is a 'freedv-rade-update' script which allows updating of your freedv-rade (created using freedv-rade-build), full rebuilds, backup/restore and new desktop file creation from a simple text menu.
-This can now be run from the Update-FreeDV desktop icon, which for recent installs will already be there.
+This can be run from the Update-FreeDV desktop icon, which for recent installs will already be there.
 
-**NOTE* Running either freedv-rade-build or freedv-rade-update will now automatically update this whole freedv-rade-build project so it will never
-need any manual updating.
+**NOTE* Running either freedv-rade-build or freedv-rade-update will now automatically update this whole freedv-rade-build project so it will never need any manual updating.
 
 **NOTE* As the installed FreeDV is not under your system's package management control, a system update (especially in a 'Rolling release' distro)
 could break FreeDV. If this happens then you will need to simply run the FreeDV update script and use the 'Full rebuild' option.
@@ -162,4 +162,3 @@ If you hit a problem please open an issue here and attach the file: ~/freedv-rad
 Please do not send issues related to freedv-rade-build to the upstream freedv-gui project! They are busy enough!
 
 ***Have fun with FreeDV!***
-
