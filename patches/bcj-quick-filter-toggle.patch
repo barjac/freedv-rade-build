@@ -51,6 +51,405 @@ index 16d71cf17..26e0d5307 100644
  * **Saving a Saved Filter** that conflicts with the Quick Filter: it's always saved, then you're asked which to keep.
    **Keep Quick Filter** leaves the saved one off; **Use Saved Filter** turns it on and clears the Quick Filter.
  
+diff --git a/po/freedv.pot b/po/freedv.pot
+index 7d1b5a1b3..88fe9eb38 100644
+--- a/po/freedv.pot
++++ b/po/freedv.pot
+@@ -8,7 +8,7 @@ msgid ""
+ msgstr ""
+ "Project-Id-Version: FreeDV 3.0.0\n"
+ "Report-Msgid-Bugs-To: https://github.com/freedv/freedv-gui/issues\n"
+-"POT-Creation-Date: 2026-12-11 21:10+0000\n"
++"POT-Creation-Date: 2026-12-13 12:39+0000\n"
+ "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+ "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+ "Language-Team: LANGUAGE <LL@li.org>\n"
+@@ -1461,10 +1461,6 @@ msgstr ""
+ msgid "Last RX Callsign"
+ msgstr ""
+ 
+-#: src/gui/dialogs/freedv_reporter.cpp
+-msgid "Clear Quick Filter"
+-msgstr ""
+-
+ #: src/gui/dialogs/freedv_reporter.cpp
+ msgid "Manage Filters"
+ msgstr ""
+@@ -1563,6 +1559,10 @@ msgstr ""
+ msgid "(no saved filters)"
+ msgstr ""
+ 
++#: src/gui/dialogs/freedv_reporter.cpp
++msgid "Your Quick Filter conflicts and can't be applied."
++msgstr ""
++
+ #: src/gui/dialogs/freedv_reporter.cpp
+ msgid "Click: filter on/off (amber = on)"
+ msgstr ""
+@@ -1571,12 +1571,20 @@ msgstr ""
+ msgid "Choose a filter from the Filter menu"
+ msgstr ""
+ 
++#: src/gui/dialogs/freedv_reporter.cpp
++msgid "Quick Filter: none (right-click a column heading to set one)"
++msgstr ""
++
+ #. TRANSLATORS: %s is the columns it's made from, e.g. "Distance, Message".
+ #: src/gui/dialogs/freedv_reporter.cpp
+ #, c-format
+ msgid "Quick Filter: %s (right-click a heading to change)"
+ msgstr ""
+ 
++#: src/gui/dialogs/freedv_reporter.cpp
++msgid "Click: Quick Filter on/off (amber = on)"
++msgstr ""
++
+ #: src/gui/dialogs/freedv_reporter.cpp
+ #, c-format
+ msgid "Couldn't save the filter in %s."
+@@ -1655,6 +1663,11 @@ msgstr ""
+ msgid "Quick Filter: %s"
+ msgstr ""
+ 
++#: src/gui/dialogs/freedv_reporter.cpp
++#, c-format
++msgid "Quick Filter (off): %s"
++msgstr ""
++
+ #: src/gui/dialogs/freedv_reporter.cpp
+ msgid "Enter value for Quick Filter:"
+ msgstr ""
+@@ -1674,10 +1687,6 @@ msgstr ""
+ msgid "This column's filter needs a number (0 or more for minutes)."
+ msgstr ""
+ 
+-#: src/gui/dialogs/freedv_reporter.cpp
+-msgid "Your Quick Filter conflicts and can't be applied."
+-msgstr ""
+-
+ #: src/gui/dialogs/freedv_reporter.cpp
+ msgid "Back"
+ msgstr ""
+@@ -1690,6 +1699,10 @@ msgstr ""
+ msgid "Remove this column from Quick Filter"
+ msgstr ""
+ 
++#: src/gui/dialogs/freedv_reporter.cpp
++msgid "Clear all columns from Quick Filter"
++msgstr ""
++
+ #: src/gui/dialogs/freedv_reporter.cpp
+ msgid "Edit Message"
+ msgstr ""
+diff --git a/po/lv.po b/po/lv.po
+index e86d9f7ee..b9ccbf330 100644
+--- a/po/lv.po
++++ b/po/lv.po
+@@ -7,7 +7,7 @@ msgid ""
+ msgstr ""
+ "Project-Id-Version: freedv 3.0.0-dev1\n"
+ "Report-Msgid-Bugs-To: https://github.com/freedv/freedv-gui/issues\n"
+-"POT-Creation-Date: 2026-12-11 21:10+0000\n"
++"POT-Creation-Date: 2026-12-13 12:39+0000\n"
+ "PO-Revision-Date: 2026-11-07 20:35+0200\n"
+ "Last-Translator: Rihards Priedītis <rprieditis@gmail.com>\n"
+ "Language-Team: Latvian <translation-team-lv@googlegroups.com>\n"
+@@ -1523,11 +1523,6 @@ msgstr "Pēdējais TX datums"
+ msgid "Last RX Callsign"
+ msgstr "Pēdējais RX izsaukuma signāls"
+ 
+-#: src/gui/dialogs/freedv_reporter.cpp
+-#, fuzzy
+-msgid "Clear Quick Filter"
+-msgstr "Notīrīt kolonnas filtru"
+-
+ #: src/gui/dialogs/freedv_reporter.cpp
+ #, fuzzy
+ msgid "Manage Filters"
+@@ -1633,6 +1628,10 @@ msgstr ""
+ msgid "(no saved filters)"
+ msgstr "Filtrs"
+ 
++#: src/gui/dialogs/freedv_reporter.cpp
++msgid "Your Quick Filter conflicts and can't be applied."
++msgstr ""
++
+ #: src/gui/dialogs/freedv_reporter.cpp
+ msgid "Click: filter on/off (amber = on)"
+ msgstr ""
+@@ -1641,12 +1640,20 @@ msgstr ""
+ msgid "Choose a filter from the Filter menu"
+ msgstr ""
+ 
++#: src/gui/dialogs/freedv_reporter.cpp
++msgid "Quick Filter: none (right-click a column heading to set one)"
++msgstr ""
++
+ #. TRANSLATORS: %s is the columns it's made from, e.g. "Distance, Message".
+ #: src/gui/dialogs/freedv_reporter.cpp
+ #, c-format
+ msgid "Quick Filter: %s (right-click a heading to change)"
+ msgstr ""
+ 
++#: src/gui/dialogs/freedv_reporter.cpp
++msgid "Click: Quick Filter on/off (amber = on)"
++msgstr ""
++
+ #: src/gui/dialogs/freedv_reporter.cpp
+ #, fuzzy, c-format
+ msgid "Couldn't save the filter in %s."
+@@ -1731,6 +1738,11 @@ msgstr "Neizdevās atvērt: %s"
+ msgid "Quick Filter: %s"
+ msgstr "Filtrs"
+ 
++#: src/gui/dialogs/freedv_reporter.cpp
++#, fuzzy, c-format
++msgid "Quick Filter (off): %s"
++msgstr "Filtrs"
++
+ #: src/gui/dialogs/freedv_reporter.cpp
+ #, fuzzy
+ msgid "Enter value for Quick Filter:"
+@@ -1751,10 +1763,6 @@ msgstr ""
+ msgid "This column's filter needs a number (0 or more for minutes)."
+ msgstr ""
+ 
+-#: src/gui/dialogs/freedv_reporter.cpp
+-msgid "Your Quick Filter conflicts and can't be applied."
+-msgstr ""
+-
+ #: src/gui/dialogs/freedv_reporter.cpp
+ #, fuzzy
+ msgid "Back"
+@@ -1768,6 +1776,11 @@ msgstr ""
+ msgid "Remove this column from Quick Filter"
+ msgstr ""
+ 
++#: src/gui/dialogs/freedv_reporter.cpp
++#, fuzzy
++msgid "Clear all columns from Quick Filter"
++msgstr "Ievadiet kolonnas filtra vērtību:"
++
+ #: src/gui/dialogs/freedv_reporter.cpp
+ msgid "Edit Message"
+ msgstr "Rediģēt ziņojumu"
+@@ -3183,6 +3196,10 @@ msgstr "Pārāk daudz kanālu"
+ msgid "Voice Keyer: Playing file %s to mic input"
+ msgstr "Balss manipulators: atskaņo failu %s mikrofona ievadē"
+ 
++#, fuzzy
++#~ msgid "Clear Quick Filter"
++#~ msgstr "Notīrīt kolonnas filtru"
++
+ #, fuzzy
+ #~ msgid "FreeDV Reporter Filters"
+ #~ msgstr "FreeDV Reporter krāsas"
+diff --git a/po/pt_BR.po b/po/pt_BR.po
+index 9a8c821ea..d4d3d5588 100644
+--- a/po/pt_BR.po
++++ b/po/pt_BR.po
+@@ -8,7 +8,7 @@ msgid ""
+ msgstr ""
+ "Project-Id-Version: FreeDV 3.0.0\n"
+ "Report-Msgid-Bugs-To: https://github.com/freedv/freedv-gui/issues\n"
+-"POT-Creation-Date: 2026-12-11 21:10+0000\n"
++"POT-Creation-Date: 2026-12-13 12:39+0000\n"
+ "PO-Revision-Date: 2026-10-06 14:00+ZONE\n"
+ "Last-Translator: manotroll <manotroll@gmail.com>\n"
+ "Language-Team: Brazilian Portuguese <ldpbr-"
+@@ -1525,11 +1525,6 @@ msgstr "Última data de TX"
+ msgid "Last RX Callsign"
+ msgstr "Último indicativo de chamada RX"
+ 
+-#: src/gui/dialogs/freedv_reporter.cpp
+-#, fuzzy
+-msgid "Clear Quick Filter"
+-msgstr "Limpar filtro de coluna"
+-
+ #: src/gui/dialogs/freedv_reporter.cpp
+ #, fuzzy
+ msgid "Manage Filters"
+@@ -1635,6 +1630,10 @@ msgstr ""
+ msgid "(no saved filters)"
+ msgstr "Definir filtro de coluna"
+ 
++#: src/gui/dialogs/freedv_reporter.cpp
++msgid "Your Quick Filter conflicts and can't be applied."
++msgstr ""
++
+ #: src/gui/dialogs/freedv_reporter.cpp
+ msgid "Click: filter on/off (amber = on)"
+ msgstr ""
+@@ -1643,12 +1642,20 @@ msgstr ""
+ msgid "Choose a filter from the Filter menu"
+ msgstr ""
+ 
++#: src/gui/dialogs/freedv_reporter.cpp
++msgid "Quick Filter: none (right-click a column heading to set one)"
++msgstr ""
++
+ #. TRANSLATORS: %s is the columns it's made from, e.g. "Distance, Message".
+ #: src/gui/dialogs/freedv_reporter.cpp
+ #, c-format
+ msgid "Quick Filter: %s (right-click a heading to change)"
+ msgstr ""
+ 
++#: src/gui/dialogs/freedv_reporter.cpp
++msgid "Click: Quick Filter on/off (amber = on)"
++msgstr ""
++
+ #: src/gui/dialogs/freedv_reporter.cpp
+ #, fuzzy, c-format
+ msgid "Couldn't save the filter in %s."
+@@ -1732,6 +1739,11 @@ msgstr "Não foi possível abrir: %s"
+ msgid "Quick Filter: %s"
+ msgstr "Registro rápido"
+ 
++#: src/gui/dialogs/freedv_reporter.cpp
++#, fuzzy, c-format
++msgid "Quick Filter (off): %s"
++msgstr "Registro rápido"
++
+ #: src/gui/dialogs/freedv_reporter.cpp
+ #, fuzzy
+ msgid "Enter value for Quick Filter:"
+@@ -1752,10 +1764,6 @@ msgstr ""
+ msgid "This column's filter needs a number (0 or more for minutes)."
+ msgstr ""
+ 
+-#: src/gui/dialogs/freedv_reporter.cpp
+-msgid "Your Quick Filter conflicts and can't be applied."
+-msgstr ""
+-
+ #: src/gui/dialogs/freedv_reporter.cpp
+ #, fuzzy
+ msgid "Back"
+@@ -1769,6 +1777,11 @@ msgstr ""
+ msgid "Remove this column from Quick Filter"
+ msgstr ""
+ 
++#: src/gui/dialogs/freedv_reporter.cpp
++#, fuzzy
++msgid "Clear all columns from Quick Filter"
++msgstr "Insira o valor para o filtro da coluna:"
++
+ #: src/gui/dialogs/freedv_reporter.cpp
+ msgid "Edit Message"
+ msgstr "Editar mensagem"
+@@ -3174,6 +3187,10 @@ msgstr "Canais demais"
+ msgid "Voice Keyer: Playing file %s to mic input"
+ msgstr "Voice Keyer: Reproduzindo o arquivo %s na entrada do microfone"
+ 
++#, fuzzy
++#~ msgid "Clear Quick Filter"
++#~ msgstr "Limpar filtro de coluna"
++
+ #, fuzzy
+ #~ msgid "FreeDV Reporter Filters"
+ #~ msgstr "Cores do repórter FreeDV"
+diff --git a/po/sv.po b/po/sv.po
+index 8d501c232..61fc6ad32 100644
+--- a/po/sv.po
++++ b/po/sv.po
+@@ -7,7 +7,7 @@ msgid ""
+ msgstr ""
+ "Project-Id-Version: freedv-3.0.0-dev1\n"
+ "Report-Msgid-Bugs-To: https://github.com/freedv/freedv-gui/issues\n"
+-"POT-Creation-Date: 2026-12-11 21:10+0000\n"
++"POT-Creation-Date: 2026-12-13 12:39+0000\n"
+ "PO-Revision-Date: 2026-11-03 18:10+0100\n"
+ "Last-Translator: Daniel Nylander <po@danielnylander.se>\n"
+ "Language-Team: Swedish <tp-sv@listor.tp-sv.se>\n"
+@@ -1523,11 +1523,6 @@ msgstr "Senaste sändningsdatum"
+ msgid "Last RX Callsign"
+ msgstr "Senaste RX-anropssignal"
+ 
+-#: src/gui/dialogs/freedv_reporter.cpp
+-#, fuzzy
+-msgid "Clear Quick Filter"
+-msgstr "Rensa kolumnfilter"
+-
+ #: src/gui/dialogs/freedv_reporter.cpp
+ #, fuzzy
+ msgid "Manage Filters"
+@@ -1633,6 +1628,10 @@ msgstr ""
+ msgid "(no saved filters)"
+ msgstr "Filter"
+ 
++#: src/gui/dialogs/freedv_reporter.cpp
++msgid "Your Quick Filter conflicts and can't be applied."
++msgstr ""
++
+ #: src/gui/dialogs/freedv_reporter.cpp
+ msgid "Click: filter on/off (amber = on)"
+ msgstr ""
+@@ -1641,12 +1640,20 @@ msgstr ""
+ msgid "Choose a filter from the Filter menu"
+ msgstr ""
+ 
++#: src/gui/dialogs/freedv_reporter.cpp
++msgid "Quick Filter: none (right-click a column heading to set one)"
++msgstr ""
++
+ #. TRANSLATORS: %s is the columns it's made from, e.g. "Distance, Message".
+ #: src/gui/dialogs/freedv_reporter.cpp
+ #, c-format
+ msgid "Quick Filter: %s (right-click a heading to change)"
+ msgstr ""
+ 
++#: src/gui/dialogs/freedv_reporter.cpp
++msgid "Click: Quick Filter on/off (amber = on)"
++msgstr ""
++
+ #: src/gui/dialogs/freedv_reporter.cpp
+ #, fuzzy, c-format
+ msgid "Couldn't save the filter in %s."
+@@ -1731,6 +1738,11 @@ msgstr "Kunde inte öppna: %s"
+ msgid "Quick Filter: %s"
+ msgstr "Filter"
+ 
++#: src/gui/dialogs/freedv_reporter.cpp
++#, fuzzy, c-format
++msgid "Quick Filter (off): %s"
++msgstr "Filter"
++
+ #: src/gui/dialogs/freedv_reporter.cpp
+ #, fuzzy
+ msgid "Enter value for Quick Filter:"
+@@ -1751,10 +1763,6 @@ msgstr ""
+ msgid "This column's filter needs a number (0 or more for minutes)."
+ msgstr ""
+ 
+-#: src/gui/dialogs/freedv_reporter.cpp
+-msgid "Your Quick Filter conflicts and can't be applied."
+-msgstr ""
+-
+ #: src/gui/dialogs/freedv_reporter.cpp
+ #, fuzzy
+ msgid "Back"
+@@ -1768,6 +1776,11 @@ msgstr ""
+ msgid "Remove this column from Quick Filter"
+ msgstr ""
+ 
++#: src/gui/dialogs/freedv_reporter.cpp
++#, fuzzy
++msgid "Clear all columns from Quick Filter"
++msgstr "Ange värde för kolumnfiltret:"
++
+ #: src/gui/dialogs/freedv_reporter.cpp
+ msgid "Edit Message"
+ msgstr "Redigera meddelande"
+@@ -3175,6 +3188,10 @@ msgstr "För många kanaler"
+ msgid "Voice Keyer: Playing file %s to mic input"
+ msgstr "Röstnycklare: spelar upp filen %s till mikrofoningången"
+ 
++#, fuzzy
++#~ msgid "Clear Quick Filter"
++#~ msgstr "Rensa kolumnfilter"
++
+ #, fuzzy
+ #~ msgid "FreeDV Reporter Filters"
+ #~ msgstr "FreeDV Reporter färger"
 diff --git a/src/gui/dialogs/freedv_reporter.cpp b/src/gui/dialogs/freedv_reporter.cpp
 index e7968ff50..167b843b7 100644
 --- a/src/gui/dialogs/freedv_reporter.cpp
@@ -421,7 +820,7 @@ index dbcab6382..2d08ff6c5 100644
          // Turns a Saved Filter on from the Filter menu or the footer button,
          // clearing a Quick Filter that conflicts with it.
 diff --git a/test/gui/test_reporter.py b/test/gui/test_reporter.py
-index b9069a4e3..d8b8dc91a 100644
+index b9069a4e3..0b99aae07 100644
 --- a/test/gui/test_reporter.py
 +++ b/test/gui/test_reporter.py
 @@ -51,6 +51,7 @@ TEXT_COMPARISONS = ["Is", "Is not", "Contains", "Does not contain", "Starts with
@@ -544,7 +943,24 @@ index b9069a4e3..d8b8dc91a 100644
                  wait_for_callsigns(app, everyone)
                  check(filtered_columns(app) == [],
                        "Columns are still marked as filtered: %r" % filtered_columns(app))
-@@ -672,8 +711,8 @@ def test_column_filters():
+@@ -648,12 +687,13 @@ def test_column_filters():
+                 app.column_context_menu(LIST, CALLSIGN, choose=REMOVE_COLUMN)
+                 wait_for_callsigns(app, everyone)
+ 
+-                # Columns of numbers and of times offer their own comparisons.
++                # Columns of numbers and of times offer their own comparisons,
++                # then the Quick Filter's two removal items.
+                 for column in [DISTANCE, HEADING, FREQUENCY, SNR]:
+-                    check_equal([entry["label"] for entry in app.column_context_menu(LIST, column)][:-1],
++                    check_equal([entry["label"] for entry in app.column_context_menu(LIST, column)][:-2],
+                                 NUMBER_COMPARISONS, "Comparisons for column %d" % column)
+                 for column in [LAST_TX, LAST_UPDATE]:
+-                    check_equal([entry["label"] for entry in app.column_context_menu(LIST, column)][:-1],
++                    check_equal([entry["label"] for entry in app.column_context_menu(LIST, column)][:-2],
+                                 TIME_COMPARISONS, "Comparisons for column %d" % column)
+ 
+                 # A hidden column is skipped when filter markers update.
+@@ -672,8 +712,8 @@ def test_column_filters():
                  app.menu("Show/User Message", window="reporter")
                  time.sleep(1)
                  check_equal(callsigns(app), [], "Callsigns listed with the filtered column hidden")
@@ -555,7 +971,7 @@ index b9069a4e3..d8b8dc91a 100644
                  wait_for_callsigns(app, everyone)
                  app.menu("Show/User Message", window="reporter")
  
-@@ -2280,10 +2319,10 @@ def test_filter_sets():
+@@ -2280,10 +2320,10 @@ def test_filter_sets():
                  app.wait_for_window_closed("@Quick Filter")
                  app.activate("reporter")
                  wait_for_callsigns(app, ["W6XYZ"])
@@ -568,7 +984,7 @@ index b9069a4e3..d8b8dc91a 100644
                  app.click("reporter.btnFilter")
                  wait_for_callsigns(app, ["W6XYZ"])
  
-@@ -2291,7 +2330,7 @@ def test_filter_sets():
+@@ -2291,7 +2331,7 @@ def test_filter_sets():
                  open_filter_editor(app)
                  check_equal(editor_rows(app), [("Status", "is not", "RX Only", "")], "Conditions in the editor")
                  close_filter_editor(app, "btnCancel")
@@ -577,7 +993,7 @@ index b9069a4e3..d8b8dc91a 100644
                  wait_for_callsigns(app, ["K1ABC", "W6XYZ"])
                  check_filter_button(app, "Filter", on=True)
                  quit_and_check_log(app)
-@@ -2431,9 +2470,9 @@ def test_filter_conflicts():
+@@ -2431,9 +2471,9 @@ def test_filter_conflicts():
                  # now: no pop-up.
                  quick_filter(CALLSIGN, "Is", "VK5DGR")
                  wait_for_callsigns(app, [])
@@ -589,7 +1005,7 @@ index b9069a4e3..d8b8dc91a 100644
                  wait_for_callsigns(app, ["W6XYZ"])
  
                  # A comparison with no value: only OK.
-@@ -2452,7 +2491,7 @@ def test_filter_conflicts():
+@@ -2452,7 +2492,7 @@ def test_filter_conflicts():
                  app.column_context_menu(LIST, MESSAGE, choose="Starts with a number")
                  quick_filter(DISTANCE, ">  (Greater than)", "2000")
                  wait_for_callsigns(app, [])
@@ -598,7 +1014,7 @@ index b9069a4e3..d8b8dc91a 100644
                  check_equal(app.message_boxes(clear=True), [], "Message boxes with the Saved Filter off")
                  app.click("reporter.btnFilter")
                  wait_for_message("Your Quick Filter conflicts and has been cleared.")
-@@ -2472,17 +2511,17 @@ def test_filter_conflicts():
+@@ -2472,17 +2512,17 @@ def test_filter_conflicts():
                  quick_filter(DISTANCE, ">  (Greater than)", "2000")
                  wait_for_callsigns(app, far)
                  app.menu("Filter/" + talking, window="reporter")
@@ -619,7 +1035,7 @@ index b9069a4e3..d8b8dc91a 100644
                  check_equal(app.message_boxes(clear=True), [], "Message boxes")
                  open_filter_editor(app)
                  app.set_value("filterEditor.condition0", "more than")
-@@ -2491,7 +2530,7 @@ def test_filter_conflicts():
+@@ -2491,7 +2531,7 @@ def test_filter_conflicts():
                  box = wait_for_message("\"Near\" has been saved, but it conflicts with your Quick Filter.")
                  check(box["style"] & 0x0A == 0x0A, "Two answers offered: style %#x" % box["style"])
                  wait_for_callsigns(app, ["W6XYZ"])
@@ -628,7 +1044,7 @@ index b9069a4e3..d8b8dc91a 100644
                  check_equal(is_chosen(app, "Near  –  Within 1000km"), True, "Near chosen")
  
                  # ... and a new one isn't turned on, nor what was in use.
-@@ -2500,7 +2539,7 @@ def test_filter_conflicts():
+@@ -2500,7 +2540,7 @@ def test_filter_conflicts():
                  close_filter_editor(app, "btnSaveAsNew")
                  wait_for_message("\"Far\" has been saved, but it conflicts with your Quick Filter.")
                  wait_for_callsigns(app, ["W6XYZ"])
@@ -637,7 +1053,7 @@ index b9069a4e3..d8b8dc91a 100644
                  check_equal(is_chosen(app, "Far  –  Within 1000km"), False, "Far chosen")
                  check_equal(is_chosen(app, "Near  –  Within 1000km"), True, "Near chosen")
  
-@@ -2511,8 +2550,7 @@ def test_filter_conflicts():
+@@ -2511,8 +2551,7 @@ def test_filter_conflicts():
                  wait_for_message("\"Near\" has been saved, but it conflicts with your Quick Filter.")
                  wait_for_callsigns(app, far)
                  check_filter_button(app, "Filter", on=True)
@@ -647,7 +1063,7 @@ index b9069a4e3..d8b8dc91a 100644
                  quit_and_check_log(app)
      finally:
          shutil.rmtree(config_dir, ignore_errors=True)
-@@ -2565,15 +2603,15 @@ def test_filter_several_values():
+@@ -2565,15 +2604,15 @@ def test_filter_several_values():
                  if not (freedvtest.audio.MACOS or freedvtest.audio.WINDOWS):
                      check_equal(heading_tooltips(app), {"Callsign": "Quick Filter: starts with G M 2"},
                                  "Heading tooltips")
