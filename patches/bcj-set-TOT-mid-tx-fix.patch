@@ -1,0 +1,96 @@
+diff --git a/src/main.h b/src/main.h
+index 95fea8ee5..f5a9eb7a1 100644
+--- a/src/main.h
++++ b/src/main.h
+@@ -560,6 +560,7 @@ class MainFrame : public TopFrame
+         void OnPttKeyPollTimer(wxTimerEvent& evt);
+         void playTotBeep_();
+         void stopTotBeep_();
++        void applyTotSettingsMidTx_();
+         
+         void OnSetMonitorVKAudio( wxCommandEvent& event );
+         void OnSetMonitorTxAudio( wxCommandEvent& event );
+diff --git a/src/ongui.cpp b/src/ongui.cpp
+index ba93568ab..89a7f1d13 100644
+--- a/src/ongui.cpp
++++ b/src/ongui.cpp
+@@ -212,6 +212,9 @@ void MainFrame::OnToolsOptions(wxCommandEvent& event)
+ 
+     if (optionsDlg->ShowModal() == wxOK)
+     {
++        // TOT on/off or length may have changed while transmitting.
++        applyTotSettingsMidTx_();
++
+         // Enable/disable FreeDV Reporter quick options
+         m_reporterHidden->Enable(
+             wxGetApp().appConfiguration.reportingConfiguration.reportingEnabled &&
+@@ -1346,6 +1349,59 @@ void MainFrame::OnTOTTimer(wxTimerEvent&)
+     }
+ }
+ 
++//-------------------------------------------------------------------------
++// applyTotSettingsMidTx_()
++// The TOT reads its settings when TX starts. Apply changes made in the
++// Settings dialog during TX to the TOT already running.
++//-------------------------------------------------------------------------
++void MainFrame::applyTotSettingsMidTx_()
++{
++    // Not transmitting, or TX starting/ending: togglePTT() handles the TOT.
++    if (!g_tx.load(std::memory_order_acquire) || txChangeoverOccurring_)
++        return;
++
++    auto& rigConfig = wxGetApp().appConfiguration.rigControlConfiguration;
++    bool enabled = rigConfig.totTimerEnabled && rigConfig.totTimerSecs > 0;
++
++    if (!enabled)
++    {
++        if (m_totCurrentDurationMs <= 0)
++            return;
++
++        log_info("Time-Out Timer (TOT) disabled during TX");
++        if (m_totTimer.IsRunning())
++            m_totTimer.Stop();
++        if (m_totWarningTimer.IsRunning())
++            m_totWarningTimer.Stop();
++        if (m_totWarningDialog_)
++        {
++            auto dlg = m_totWarningDialog_;
++            m_totWarningDialog_ = nullptr;
++            dlg->Destroy();
++        }
++        m_totCurrentDurationMs = 0;
++        stopTotBeep_();
++        return;
++    }
++
++    int newMs = rigConfig.totTimerSecs * 1000;
++
++    if (m_totCurrentDurationMs <= 0 || newMs != m_totCurrentDurationMs)
++    {
++        // Enabled, or length changed, during TX: start the new period from now.
++        log_info("Time-Out Timer (TOT) %s during TX -- restarting (%d seconds)",
++                 m_totCurrentDurationMs <= 0 ? "enabled" : "changed",
++                 rigConfig.totTimerSecs.get());
++        m_totTxStartTime = std::chrono::high_resolution_clock::now();
++        m_totCurrentDurationMs = newMs;
++        m_totTimer.Start(newMs, wxTIMER_ONE_SHOT);
++        if (!m_totWarningTimer.IsRunning())
++            m_totWarningTimer.Start(500, wxTIMER_CONTINUOUS);
++        // OnTOTWarningTimer() closes or updates any warning already showing
++        // and resets the beep.
++    }
++}
++
+ void MainFrame::OnPttKeyPollTimer(wxTimerEvent&)
+ {
+     if (!PttKeyDown_)
+@@ -1393,6 +1449,9 @@ void MainFrame::OnTOTWarningTimer(wxTimerEvent&)
+                     
+                     if (!g_tx.load(std::memory_order_acquire) || m_totCurrentDurationMs <= 0)
+                         return;
++                    if (!wxGetApp().appConfiguration.rigControlConfiguration.totTimerEnabled ||
++                        wxGetApp().appConfiguration.rigControlConfiguration.totTimerSecs <= 0)
++                        return;
+ 
+                     m_totCurrentDurationMs = wxGetApp().appConfiguration.rigControlConfiguration.totTimerSecs * 1000;
+                     m_totTxStartTime = std::chrono::high_resolution_clock::now();
