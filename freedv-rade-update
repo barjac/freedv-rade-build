@@ -571,25 +571,27 @@ fi
 if (( ${#patches[@]} > 0 )); then
     for patch in "${patches[@]}"; do
     echo "Applying $patch"
-    _patch_out=$(patch -p1 --forward < /home/${user}/freedv-rade-build/$patch 2>&1)
-    _patch_exit=$?
-    if (( _patch_exit != 0 )) && echo "$_patch_out" | grep -q "previously applied\|Skipping patch"; then
-        # Already applied: patch still writes a .rej for each file it skipped.
-        # Delete them, so 'git add -A' below doesn't commit them, and leave
-        # "saving rejects" out of the log, where the build-failure check after
-        # make would take it for a dependency's patch failing.
-        while IFS= read -r _rej; do
-            [[ -n "$_rej" ]] && rm -f -- "$_rej"
-        done < <(echo "$_patch_out" | sed -n 's/.* -- saving rejects to file \(.*\.rej\)$/\1/p')
-        echo "$_patch_out" | sed 's/ -- saving rejects to file .*\.rej$//'
-        echo "WARNING: $patch appears already applied (included in a merged PR?) — skipping."
-    elif (( _patch_exit != 0 )); then
+    _patch_file="/home/${user}/freedv-rade-build/$patch"
+    # Tried first without changing anything: a patch either applies cleanly,
+    # or is already there in full (it would reverse cleanly), or neither, which
+    # is a conflict or a half-applied patch and stops the update. (patch's own
+    # "previously applied" judges each file by its first hunk only, so it can't
+    # tell a file with only some of its hunks in.)
+    if _patch_out=$(patch -p1 --forward --dry-run < "$_patch_file" 2>&1); then
+        _patch_out=$(patch -p1 --forward < "$_patch_file" 2>&1)
+        _patch_exit=$?
         echo "$_patch_out"
-        echo "$patch failed to apply.  pwd= $(pwd)"
-        exit 1
+        if (( _patch_exit != 0 )); then
+            echo "$patch failed to apply.  pwd= $(pwd)"
+            exit 1
+        fi
+        _bi_patches+=("${patch#patches/}")
+    elif patch -p1 -R --forward --dry-run < "$_patch_file" > /dev/null 2>&1; then
+        echo "WARNING: $patch is already applied in full (included in a merged PR?) — skipping."
     else
         echo "$_patch_out"
-        _bi_patches+=("${patch#patches/}")
+        echo "$patch failed to apply: it conflicts, or is only partly in the code already.  pwd= $(pwd)"
+        exit 1
     fi
     done
     git add -A
