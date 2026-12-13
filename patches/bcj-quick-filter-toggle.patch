@@ -1,5 +1,5 @@
 diff --git a/USER_MANUAL.md b/USER_MANUAL.md
-index 16d71cf17..16e2abfbd 100644
+index 16d71cf17..1b1021563 100644
 --- a/USER_MANUAL.md
 +++ b/USER_MANUAL.md
 @@ -525,10 +525,13 @@ further, e.g. to a range of distances. Several values can be given here too, sep
@@ -15,7 +15,7 @@ index 16d71cf17..16e2abfbd 100644
 +  can briefly see what it's hiding. Changing it from a heading turns it back on.
  * **Remove this column from Quick Filter**, in a heading's menu, removes just that column.
 -* **Filter->Clear Quick Filter** removes all of it.
-+* **Clear Quick Filter**, in any heading's menu, removes all of it.
++* **Clear all columns from Quick Filter**, in any heading's menu, removes all of it.
  
  ### When the two conflict
  
@@ -29,7 +29,7 @@ index 16d71cf17..16e2abfbd 100644
    **Keep Quick Filter** leaves the saved one off; **Use Saved Filter** turns it on and clears the Quick Filter.
  
 diff --git a/src/gui/dialogs/freedv_reporter.cpp b/src/gui/dialogs/freedv_reporter.cpp
-index e7968ff50..6d9bbc657 100644
+index e7968ff50..392832ad6 100644
 --- a/src/gui/dialogs/freedv_reporter.cpp
 +++ b/src/gui/dialogs/freedv_reporter.cpp
 @@ -251,6 +251,11 @@ void FreeDVReporterDialog::createColumn_(int col, bool visible)
@@ -296,7 +296,7 @@ index e7968ff50..6d9bbc657 100644
          setQuickFilter_(newConditions);
      }, clearItem->GetId());
  
-+    auto clearAllItem = menu.Append(wxID_ANY, _("Clear Quick Filter"));
++    auto clearAllItem = menu.Append(wxID_ANY, _("Clear all columns from Quick Filter"));
 +    clearAllItem->Enable(!conditions.empty());
 +    menu.Bind(wxEVT_MENU, [this](wxCommandEvent&) { setQuickFilter_({}); }, clearAllItem->GetId());
 +
@@ -389,14 +389,14 @@ index dbcab6382..6c046201e 100644
          // Turns a Saved Filter on from the Filter menu or the footer button,
          // clearing a Quick Filter that conflicts with it.
 diff --git a/test/gui/test_reporter.py b/test/gui/test_reporter.py
-index b9069a4e3..4fd00d00b 100644
+index b9069a4e3..d8b8dc91a 100644
 --- a/test/gui/test_reporter.py
 +++ b/test/gui/test_reporter.py
 @@ -51,6 +51,7 @@ TEXT_COMPARISONS = ["Is", "Is not", "Contains", "Does not contain", "Starts with
  NUMBER_COMPARISONS = [">= (Greater or equal to)", ">  (Greater than)", "=  (Equal to)", "!= (Not equal to)",
                        "<  (Less than)", "<= (Less or equal to)"]
  REMOVE_COLUMN = "Remove this column from Quick Filter"
-+CLEAR_QUICK_FILTER = "Clear Quick Filter"
++CLEAR_QUICK_FILTER = "Clear all columns from Quick Filter"
  TIME_COMPARISONS = ["Within the last (minutes)", "More than (minutes) ago"]
  
  # Default colors of rows that have something going on.
