@@ -1,0 +1,551 @@
+diff --git a/USER_MANUAL.md b/USER_MANUAL.md
+index 16d71cf17..f637596fd 100644
+--- a/USER_MANUAL.md
++++ b/USER_MANUAL.md
+@@ -525,8 +525,11 @@ further, e.g. to a range of distances. Several values can be given here too, sep
+ Filters. The box where you type the value shows how many stations it would leave, so a 0 shows straight away that
+ it's too tight or mistyped. While there's a Quick Filter:
+ 
+-* The headings of its columns show an amber funnel, and the Filter button shows a "+". On Linux, hovering over such
+-  a heading shows what it's filtered by.
++* The headings of its columns show an amber funnel. On Linux, hovering over such a heading shows what it's filtered
++  by.
++* **Turning it off and on:** click the funnel button next to the Filter button (or Filter->Quick Filter on). It's
++  amber while the Quick Filter is on. Off, every station shows again but the Quick Filter is kept, and its headings'
++  funnels turn grey, so you can briefly see what it's hiding. Changing it from a heading turns it back on.
+ * **Remove this column from Quick Filter**, in a heading's menu, removes just that column.
+ * **Filter->Clear Quick Filter** removes all of it.
+ 
+@@ -539,7 +542,7 @@ on, isn't a conflict.) Rather than leaving the list empty with no explanation:
+ * **Setting a Quick Filter** that conflicts with the Saved Filter that's on: it isn't applied. **Back** returns to
+   the value to change it; **OK** leaves the Quick Filter as it was.
+ * **Turning a Saved Filter on**, from the Filter menu or the Filter button: the Saved Filter wins, and the whole Quick
+-  Filter is cleared.
++  Filter is cleared, even while it's off.
+ * **Saving a Saved Filter** that conflicts with the Quick Filter: it's always saved, then you're asked which to keep.
+   **Keep Quick Filter** leaves the saved one off; **Use Saved Filter** turns it on and clears the Quick Filter.
+ 
+diff --git a/src/gui/dialogs/freedv_reporter.cpp b/src/gui/dialogs/freedv_reporter.cpp
+index e7968ff50..87dfbe0ae 100644
+--- a/src/gui/dialogs/freedv_reporter.cpp
++++ b/src/gui/dialogs/freedv_reporter.cpp
+@@ -251,6 +251,11 @@ void FreeDVReporterDialog::createColumn_(int col, bool visible)
+     }
+ }
+ 
++namespace
++{
++wxBitmapBundle filterIcon(bool on); // (below)
++}
++
+ FreeDVReporterDialog::FreeDVReporterDialog(wxWindow* parent, wxWindowID id, const wxString& title, const wxPoint& pos, const wxSize& size, long style) 
+     : wxFrame(parent, id, title, pos, size, style)
+ #if !wxCHECK_VERSION(3,3,2)
+@@ -438,12 +443,15 @@ FreeDVReporterDialog::FreeDVReporterDialog(wxWindow* parent, wxWindowID id, cons
+     bandFilterSizer->Add(m_trackExactFreq, 0, static_cast<int>(wxALL) | wxALIGN_LEFT | static_cast<int>(wxALIGN_CENTER_VERTICAL), 5);
+     m_trackExactFreq->Enable(false);
+     
+-    // Wide enough for both of its labels, so that nothing moves.
+-    m_filterToggle = new wxToggleButton(this, wxID_ANY, _("Filter") + "+", wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT);
+-    m_filterToggle->SetMinSize(m_filterToggle->GetBestSize());
+-    m_filterToggle->SetLabel(_("Filter"));
++    m_filterToggle = new wxToggleButton(this, wxID_ANY, _("Filter"), wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT);
+     bandFilterSizer->Add(m_filterToggle, 0, static_cast<int>(wxALL) | wxALIGN_LEFT | static_cast<int>(wxALIGN_CENTER_VERTICAL), 2);
+     m_filterToggle->Bind(wxEVT_TOGGLEBUTTON, &FreeDVReporterDialog::OnFilterToggle, this);
++
++    // The Quick Filter's on/off: the same funnel as its columns' headings.
++    m_quickFilterToggle = new wxToggleButton(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT);
++    m_quickFilterToggle->SetBitmap(filterIcon(true));
++    bandFilterSizer->Add(m_quickFilterToggle, 0, static_cast<int>(wxALL) | wxALIGN_LEFT | static_cast<int>(wxALIGN_CENTER_VERTICAL), 2);
++    m_quickFilterToggle->Bind(wxEVT_TOGGLEBUTTON, &FreeDVReporterDialog::OnQuickFilterToggle, this);
+     
+     m_trackFrequency->SetValue(wxGetApp().appConfiguration.reportingConfiguration.freedvReporterBandFilterTracksFrequency);
+     reportingSettingsSizer->Add(bandFilterSizer, 0, static_cast<int>(wxALL) | static_cast<int>(wxEXPAND), 0);
+@@ -508,6 +516,8 @@ FreeDVReporterDialog::FreeDVReporterDialog(wxWindow* parent, wxWindowID id, cons
+     filterMenu_ = new wxMenu();
+     menuBar_->Append(filterMenu_, _("Filter"));
+     filterMenu_->AppendSeparator();
++    quickFilterOnMenuItem_ = filterMenu_->AppendCheckItem(wxID_ANY, _("Quick Filter on"));
++    this->Bind(wxEVT_MENU, &FreeDVReporterDialog::OnQuickFilterOnMenu, this, quickFilterOnMenuItem_->GetId());
+     clearQuickFilterMenuItem_ = filterMenu_->Append(wxID_ANY, _("Clear Quick Filter"));
+     this->Bind(wxEVT_MENU, &FreeDVReporterDialog::OnClearQuickFilter, this, clearQuickFilterMenuItem_->GetId());
+ 
+@@ -723,6 +733,7 @@ FreeDVReporterDialog::FreeDVReporterDialog(wxWindow* parent, wxWindowID id, cons
+     m_trackFreqBand->SetName("reporter.rbTrackFreqBand");
+     m_trackExactFreq->SetName("reporter.rbTrackExactFreq");
+     m_filterToggle->SetName("reporter.btnFilter");
++    m_quickFilterToggle->SetName("reporter.btnQuickFilter");
+     m_statusMessage->SetName("reporter.cbStatusMessage");
+     getMsgPopup()->SetName("reporter.lbSavedMessages");
+     m_buttonSend->SetName("reporter.btnSend");
+@@ -1910,8 +1921,10 @@ void FreeDVReporterDialog::turnOnFilter_(wxString const& name)
+ 
+ void FreeDVReporterDialog::setQuickFilter_(ReporterFilter::Conditions const& conditions)
+ {
++    // Changing it turns it on, to show what the change does.
+     FreeDVReporterDataModel* model = static_cast<FreeDVReporterDataModel*>(spotsDataModel_.get());
+     model->setQuickFilterConditions(conditions);
++    model->setQuickFilterOn(true);
+ 
+     updateColumnFilterIndicators_();
+     updateFilterMenus_();
+@@ -1960,6 +1973,26 @@ void FreeDVReporterDialog::rebuildFilterMenu_()
+     updateFilterMenus_();
+ }
+ 
++void FreeDVReporterDialog::setQuickFilterOn_(bool on)
++{
++    FreeDVReporterDataModel* model = static_cast<FreeDVReporterDataModel*>(spotsDataModel_.get());
++
++    // (Turning on a Saved Filter that conflicts clears the Quick Filter, so
++    // this is only a safeguard.)
++    if (on && ReporterFilter::Conflict(activeSavedFilterConditions_(), model->getQuickFilterConditions()))
++    {
++        wxMessageBox(_("Your Quick Filter conflicts and can't be applied."), _("Quick Filter"),
++                     wxOK | wxICON_WARNING, this);
++        on = false;
++    }
++
++    model->setQuickFilterOn(on);
++    updateColumnFilterIndicators_();
++    updateFilterMenus_();
++    updateFilterToggle_();
++    model->refreshAllRows();
++}
++
+ void FreeDVReporterDialog::updateFilterMenus_()
+ {
+     if (filterMenu_ == nullptr) return;
+@@ -1972,7 +2005,10 @@ void FreeDVReporterDialog::updateFilterMenus_()
+     }
+ 
+     FreeDVReporterDataModel* model = static_cast<FreeDVReporterDataModel*>(spotsDataModel_.get());
+-    clearQuickFilterMenuItem_->Enable(!model->getQuickFilterConditions().empty());
++    bool hasQuickFilter = !model->getQuickFilterConditions().empty();
++    quickFilterOnMenuItem_->Enable(hasQuickFilter);
++    quickFilterOnMenuItem_->Check(hasQuickFilter && model->isQuickFilterOn());
++    clearQuickFilterMenuItem_->Enable(hasQuickFilter);
+ 
+     // While a filter's being edited, nothing else can change the filters'
+     // files under it.
+@@ -1999,22 +2035,7 @@ void FreeDVReporterDialog::updateFilterToggle_()
+     m_filterToggle->SetBackgroundColour(chosenFilterOn_ ? AMBER : wxNullColour);
+     m_filterToggle->SetForegroundColour(chosenFilterOn_ ? *wxBLACK : wxNullColour);
+ 
+-    // The + stands out even when the Saved Filter's off.
+-    wxString label = _("Filter");
+-    if (quickFilter.empty())
+-    {
+-        m_filterToggle->SetLabel(label);
+-    }
+-    else
+-    {
+-        m_filterToggle->SetLabel(label + "+");
+-        if (!chosenFilterOn_)
+-        {
+-            // (Where it can't be coloured, it's just the +.)
+-            m_filterToggle->SetLabelMarkup(wxString::Format("%s<b><span foreground=\"%s\">+</span></b>",
+-                wxControl::EscapeMnemonics(label), AMBER.GetAsString(wxC2S_HTML_SYNTAX)));
+-        }
+-    }
++    m_filterToggle->SetLabel(_("Filter"));
+ 
+     wxString tip;
+     auto filter = filterStore_->find(chosenFilter_);
+@@ -2027,7 +2048,24 @@ void FreeDVReporterDialog::updateFilterToggle_()
+         tip += "\n";
+     }
+     tip += _("Choose a filter from the Filter menu");
+-    if (!quickFilter.empty())
++    m_filterToggle->SetToolTip(tip);
++    m_filterToggle->Refresh();
++
++    if (m_quickFilterToggle == nullptr) return;
++
++    // Amber when on, as the Filter button is. Off, its funnel stays amber
++    // while there's a Quick Filter to turn back on.
++    bool quickOn = !quickFilter.empty() && model->isQuickFilterOn();
++    m_quickFilterToggle->Enable(!quickFilter.empty());
++    m_quickFilterToggle->SetValue(quickOn);
++    m_quickFilterToggle->SetBackgroundColour(quickOn ? AMBER : wxNullColour);
++
++    wxString quickTip;
++    if (quickFilter.empty())
++    {
++        quickTip = _("Quick Filter: none (right-click a column heading to set one)");
++    }
++    else
+     {
+         wxString columns;
+         for (int col = 0; col < NUM_COLS; col++)
+@@ -2038,12 +2076,13 @@ void FreeDVReporterDialog::updateFilterToggle_()
+             if (!columns.IsEmpty()) columns += ", ";
+             columns += wxGetTranslation(ReporterFilter::FieldLabel(field));
+         }
+-        tip += "\n";
+         // TRANSLATORS: %s is the columns it's made from, e.g. "Distance, Message".
+-        tip += wxString::Format(_("Quick Filter: %s (right-click a heading to change)"), columns);
++        quickTip = wxString::Format(_("Quick Filter: %s (right-click a heading to change)"), columns);
++        quickTip += "\n";
++        quickTip += _("Click: Quick Filter on/off (amber = on)");
+     }
+-    m_filterToggle->SetToolTip(tip);
+-    m_filterToggle->Refresh();
++    m_quickFilterToggle->SetToolTip(quickTip);
++    m_quickFilterToggle->Refresh();
+ }
+ 
+ void FreeDVReporterDialog::OnFilterChosen(wxCommandEvent& event)
+@@ -2075,6 +2114,16 @@ void FreeDVReporterDialog::OnClearQuickFilter(wxCommandEvent&)
+     setQuickFilter_({});
+ }
+ 
++void FreeDVReporterDialog::OnQuickFilterToggle(wxCommandEvent&)
++{
++    setQuickFilterOn_(m_quickFilterToggle->GetValue());
++}
++
++void FreeDVReporterDialog::OnQuickFilterOnMenu(wxCommandEvent& event)
++{
++    setQuickFilterOn_(event.IsChecked());
++}
++
+ void FreeDVReporterDialog::OnNewFilter(wxCommandEvent&)
+ {
+     editFilter_({});
+@@ -2297,9 +2346,10 @@ namespace
+ {
+ 
+ // A funnel, in the Filter button's amber, for the headings of the columns in
+-// the Quick Filter. It's drawn rather than loaded so that it's sharp at any
+-// scale; the dark outline keeps it clear on a light background.
+-wxBitmap drawFilterIcon(int size)
++// the Quick Filter and its on/off button; grey on the headings while it's
++// off. It's drawn rather than loaded so that it's sharp at any scale; the
++// dark outline keeps it clear on a light background.
++wxBitmap drawFilterIcon(int size, bool on)
+ {
+     wxImage image(size, size);
+     image.InitAlpha();
+@@ -2318,8 +2368,8 @@ wxBitmap drawFilterIcon(int size)
+         funnel.AddLineToPoint(0.40 * s, 0.98 * s);
+         funnel.AddLineToPoint(0.40 * s, 0.52 * s);
+         funnel.CloseSubpath();
+-        gc->SetBrush(wxBrush(wxColour(255, 191, 0)));
+-        gc->SetPen(wxPen(wxColour(122, 90, 0), std::max(1.0, s / 14.0)));
++        gc->SetBrush(wxBrush(on ? wxColour(255, 191, 0) : wxColour(176, 176, 176)));
++        gc->SetPen(wxPen(on ? wxColour(122, 90, 0) : wxColour(96, 96, 96), std::max(1.0, s / 14.0)));
+         gc->DrawPath(funnel);
+     }
+     gc.reset(); // (the image is only written to when it's done with)
+@@ -2329,12 +2379,14 @@ wxBitmap drawFilterIcon(int size)
+ // About the height of a heading's text, at 1x.
+ constexpr int FILTER_ICON_SIZE = 14;
+ 
+-wxBitmapBundle filterIcon()
++wxBitmapBundle filterIcon(bool on)
+ {
+     // (At 2x too, for high-DPI screens.)
+-    static wxBitmapBundle icon =
+-        wxBitmapBundle::FromBitmaps(drawFilterIcon(FILTER_ICON_SIZE), drawFilterIcon(2 * FILTER_ICON_SIZE));
+-    return icon;
++    static wxBitmapBundle onIcon =
++        wxBitmapBundle::FromBitmaps(drawFilterIcon(FILTER_ICON_SIZE, true), drawFilterIcon(2 * FILTER_ICON_SIZE, true));
++    static wxBitmapBundle offIcon =
++        wxBitmapBundle::FromBitmaps(drawFilterIcon(FILTER_ICON_SIZE, false), drawFilterIcon(2 * FILTER_ICON_SIZE, false));
++    return on ? onIcon : offIcon;
+ }
+ 
+ } // namespace
+@@ -2361,15 +2413,29 @@ void FreeDVReporterDialog::updateColumnFilterIndicators_()
+             conditions += describeCondition_(condition);
+         }
+         bool hasFilter = !conditions.IsEmpty();
++        bool on = model->isQuickFilterOn();
+ 
+         // (Set only when it changes: on GTK, setting it redraws the heading.)
+-        if (hasFilter != column->GetBitmapBundle().IsOk())
++        // (Which funnel is remembered: the heading only says if there's one.)
++        int icon = !hasFilter ? 0 : (on ? 1 : 2);
++        auto shown = columnFilterIcon_.find(col);
++        bool change = hasFilter
++            ? (!column->GetBitmapBundle().IsOk() || shown == columnFilterIcon_.end() || shown->second != icon)
++            : column->GetBitmapBundle().IsOk();
++        if (change)
+         {
+-            column->SetBitmap(hasFilter ? filterIcon() : wxBitmapBundle());
++            column->SetBitmap(hasFilter ? filterIcon(on) : wxBitmapBundle());
++            columnFilterIcon_[col] = icon;
+         }
+ 
+-        // TRANSLATORS: %s is what a column's filtered by, e.g. "less than 1000km".
+-        SetColumnHeaderTooltip(column, hasFilter ? wxString::Format(_("Quick Filter: %s"), conditions) : wxString());
++        wxString tip;
++        if (hasFilter)
++        {
++            // TRANSLATORS: %s is what a column's filtered by, e.g. "less than 1000km".
++            tip = on ? wxString::Format(_("Quick Filter: %s"), conditions)
++                     : wxString::Format(_("Quick Filter (off): %s"), conditions);
++        }
++        SetColumnHeaderTooltip(column, tip);
+     }
+ }
+ 
+@@ -3178,6 +3244,12 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::setQuickFilterConditions(Rep
+     quickFilterConditions_ = conditions;
+ }
+ 
++void FreeDVReporterDialog::FreeDVReporterDataModel::setQuickFilterOn(bool on)
++{
++    std::unique_lock<std::recursive_mutex> lk(dataMtx_);
++    quickFilterOn_ = on;
++}
++
+ std::pair<int, int> FreeDVReporterDialog::FreeDVReporterDataModel::countShownWith(ReporterFilter::Conditions const& conditions)
+ {
+     std::unique_lock<std::recursive_mutex> lk(dataMtx_);
+@@ -3281,12 +3353,13 @@ bool FreeDVReporterDialog::FreeDVReporterDataModel::isHiddenByBand_(ReporterData
+ bool FreeDVReporterDialog::FreeDVReporterDataModel::isFiltered_(ReporterData* data)
+ {
+     if (isHiddenByBand_(data)) return true;
+-    if (savedFilterConditions_.empty() && quickFilterConditions_.empty()) return false;
++    bool quickFilter = quickFilterOn_ && !quickFilterConditions_.empty();
++    if (savedFilterConditions_.empty() && !quickFilter) return false;
+ 
+     auto row = filterRow_(data);
+     auto now = wxDateTime::Now();
+     return !ReporterFilter::MatchesAll(savedFilterConditions_, row, now) ||
+-           !ReporterFilter::MatchesAll(quickFilterConditions_, row, now);
++           (quickFilter && !ReporterFilter::MatchesAll(quickFilterConditions_, row, now));
+ }
+ 
+ FreeDVReporterDialog::FreeDVReporterDataModel::FreeDVReporterDataModel(FreeDVReporterDialog* parent)
+diff --git a/src/gui/dialogs/freedv_reporter.h b/src/gui/dialogs/freedv_reporter.h
+index dbcab6382..e5bb269f3 100644
+--- a/src/gui/dialogs/freedv_reporter.h
++++ b/src/gui/dialogs/freedv_reporter.h
+@@ -170,6 +170,8 @@ class FreeDVReporterDialog : public wxFrame
+         void OnFilterToggle(wxCommandEvent& event);
+         void OnFilterChosen(wxCommandEvent& event);
+         void OnClearQuickFilter(wxCommandEvent& event);
++        void OnQuickFilterToggle(wxCommandEvent& event);
++        void OnQuickFilterOnMenu(wxCommandEvent& event);
+         void OnNewFilter(wxCommandEvent& event);
+         void OnEditFilter(wxCommandEvent& event);
+         void OnDeleteFilter(wxCommandEvent& event);
+@@ -201,6 +203,7 @@ class FreeDVReporterDialog : public wxFrame
+         // Turns the chosen Saved Filter off and on, and shows whether
+         // there's a Quick Filter.
+         wxToggleButton* m_filterToggle = nullptr;
++        wxToggleButton* m_quickFilterToggle = nullptr; // a funnel
+         wxComboBox* m_bandFilter;
+         wxCheckBox* m_trackFrequency;
+         wxRadioButton* m_trackFreqBand;
+@@ -239,7 +242,9 @@ class FreeDVReporterDialog : public wxFrame
+         wxMenu* showMenu_;
+         wxMenu* filterMenu_ = nullptr;
+         wxMenuItem* noFiltersMenuItem_ = nullptr; // "(no saved filters)"
++        wxMenuItem* quickFilterOnMenuItem_ = nullptr;
+         wxMenuItem* clearQuickFilterMenuItem_ = nullptr;
++        std::map<int, int> columnFilterIcon_; // model column -> which funnel its heading shows
+         std::map<wxMenuItem*, wxString> filterMenuNames_; // the name each stands for
+         wxMenuItem* newFilterMenuItem_ = nullptr;
+         wxMenuItem* importFilterMenuItem_ = nullptr;
+@@ -364,6 +369,9 @@ class FreeDVReporterDialog : public wxFrame
+              void setSavedFilterConditions(ReporterFilter::Conditions const& conditions);
+              void setQuickFilterConditions(ReporterFilter::Conditions const& conditions);
+              ReporterFilter::Conditions const& getQuickFilterConditions() const { return quickFilterConditions_; }
++             // Off keeps its conditions, so that it can be turned back on.
++             void setQuickFilterOn(bool on);
++             bool isQuickFilterOn() const { return quickFilterOn_; }
+ 
+              // How many stations the given conditions would leave listed, of
+              // how many there are, with the band filter as it is.
+@@ -497,6 +505,7 @@ class FreeDVReporterDialog : public wxFrame
+ 
+             ReporterFilter::Conditions savedFilterConditions_;
+             ReporterFilter::Conditions quickFilterConditions_;
++            bool quickFilterOn_ = true;
+ 
+             bool isFiltered_(ReporterData* data);
+             bool isHiddenByBand_(ReporterData* data);
+@@ -589,6 +598,7 @@ class FreeDVReporterDialog : public wxFrame
+         // it on or off, and updates everything that shows it.
+         void useFilter_(wxString const& name, bool on);
+         void setQuickFilter_(ReporterFilter::Conditions const& conditions);
++        void setQuickFilterOn_(bool on);
+ 
+         // Turns a Saved Filter on from the Filter menu or the footer button,
+         // clearing a Quick Filter that conflicts with it.
+diff --git a/test/gui/test_reporter.py b/test/gui/test_reporter.py
+index b9069a4e3..35011a413 100644
+--- a/test/gui/test_reporter.py
++++ b/test/gui/test_reporter.py
+@@ -226,13 +226,20 @@ def heading_tooltips(app):
+ 
+ 
+ def check_filter_button(app, text, on, enabled=True):
+-    """The footer's button: on or off for the Saved Filter, and a + if there's
+-    a Quick Filter."""
++    """The footer's button: on or off for the Saved Filter."""
+     button = app.get("reporter.btnFilter")
+     check_equal((button["label"].replace("&", ""), button["value"], button["enabled"]), (text, on, enabled),
+                 "Filter button's label, whether it's on and whether it's enabled")
+ 
+ 
++def check_quick_button(app, on, enabled=True):
++    """The footer's funnel button: on or off for the Quick Filter, enabled
++    while there is one."""
++    button = app.get("reporter.btnQuickFilter")
++    check_equal((button["value"], button["enabled"]), (on, enabled),
++                "Quick Filter button: whether it's on and whether it's enabled")
++
++
+ def sort_order(app):
+     """Returns the ID of the column that the list is sorted by and whether
+     that's ascending."""
+@@ -533,8 +540,11 @@ def test_column_filters():
+                 check_equal(checked(CALLSIGN), [], "Filters in use")
+                 check_equal(items[-1]["enabled"], False, "Remove this column enabled")
+                 check_filter_button(app, "Filter", on=False, enabled=False)
++                check_quick_button(app, on=False, enabled=False)
+                 check_equal(app.menu_enabled("Filter/Clear Quick Filter", window="reporter"), False,
+                             "Clear Quick Filter enabled")
++                check_equal(app.menu_enabled("Filter/Quick Filter on", window="reporter"), False,
++                            "Quick Filter on enabled")
+ 
+                 # Filtering by callsign leaves only the matching ones.
+                 set_filter(app, CALLSIGN, "Is", "K1ABC")
+@@ -543,13 +553,42 @@ def test_column_filters():
+                 items = app.column_context_menu(LIST, CALLSIGN)
+                 check_equal(checked(CALLSIGN), ["Is"], "Filters in use")
+                 check_equal(items[-1]["enabled"], True, "Remove this column enabled")
+-                check_filter_button(app, "Filter+", on=False, enabled=False)
+-                check("Quick Filter: Callsign (" in app.get("reporter.btnFilter")["tooltip"],
+-                      "Filter button's tooltip: %r" % app.get("reporter.btnFilter")["tooltip"])
++                check_filter_button(app, "Filter", on=False, enabled=False)
++                check_quick_button(app, on=True)
++                check_equal(app.menu_checked("Filter/Quick Filter on", window="reporter"), True, "Quick Filter on")
++                check("Quick Filter: Callsign (" in app.get("reporter.btnQuickFilter")["tooltip"],
++                      "Quick Filter button's tooltip: %r" % app.get("reporter.btnQuickFilter")["tooltip"])
++
++                # Turned off, it's kept: every station shows, and the heading
++                # still has its funnel, to turn back on.
++                app.click("reporter.btnQuickFilter")
++                wait_for_callsigns(app, everyone)
++                check_quick_button(app, on=False)
++                check_equal(app.menu_checked("Filter/Quick Filter on", window="reporter"), False, "Quick Filter on")
++                check("Callsign" in filtered_columns(app), "The filtered column isn't marked: %r" % filtered_columns(app))
++                if not (freedvtest.audio.MACOS or freedvtest.audio.WINDOWS):
++                    check_equal(heading_tooltips(app), {"Callsign": "Quick Filter (off): is K1ABC"},
++                                "Heading tooltips while off")
++                app.click("reporter.btnQuickFilter")
++                wait_for_callsigns(app, ["K1ABC"])
++                check_quick_button(app, on=True)
++
++                # The menu item does the same.
++                app.menu("Filter/Quick Filter on", window="reporter")
++                wait_for_callsigns(app, everyone)
++                check_quick_button(app, on=False)
++                app.menu("Filter/Quick Filter on", window="reporter")
++                wait_for_callsigns(app, ["K1ABC"])
++                check_quick_button(app, on=True)
++
++                # Changing it while it's off turns it back on.
++                app.click("reporter.btnQuickFilter")
++                wait_for_callsigns(app, everyone)
+ 
+                 # The filter value can be changed from the menu.
+                 set_filter(app, CALLSIGN, "Is", "VK5DGR", existing="K1ABC")
+                 wait_for_callsigns(app, ["VK5DGR"])
++                check_quick_button(app, on=True)
+                 app.column_context_menu(LIST, CALLSIGN, choose=REMOVE_COLUMN)
+                 wait_for_callsigns(app, everyone)
+ 
+@@ -585,8 +624,8 @@ def test_column_filters():
+                 wait_for_callsigns(app, ["K1ABC"])
+                 check(sorted(filtered_columns(app)) == ["Callsign", "km"],
+                       "The filtered columns aren't both marked: %r" % filtered_columns(app))
+-                check("Quick Filter: Callsign, Distance (" in app.get("reporter.btnFilter")["tooltip"],
+-                      "Filter button's tooltip: %r" % app.get("reporter.btnFilter")["tooltip"])
++                check("Quick Filter: Callsign, Distance (" in app.get("reporter.btnQuickFilter")["tooltip"],
++                      "Quick Filter button's tooltip: %r" % app.get("reporter.btnQuickFilter")["tooltip"])
+ 
+                 # Each heading's tooltip says what it's filtered by. (Only
+                 # with GTK, for now.)
+@@ -672,7 +711,7 @@ def test_column_filters():
+                 app.menu("Show/User Message", window="reporter")
+                 time.sleep(1)
+                 check_equal(callsigns(app), [], "Callsigns listed with the filtered column hidden")
+-                check_filter_button(app, "Filter+", on=False, enabled=False)
++                check_filter_button(app, "Filter", on=False, enabled=False)
+                 app.menu("Filter/Clear Quick Filter", window="reporter")
+                 wait_for_callsigns(app, everyone)
+                 app.menu("Show/User Message", window="reporter")
+@@ -2280,10 +2319,10 @@ def test_filter_sets():
+                 app.wait_for_window_closed("@Quick Filter")
+                 app.activate("reporter")
+                 wait_for_callsigns(app, ["W6XYZ"])
+-                check_filter_button(app, "Filter+", on=True)
++                check_filter_button(app, "Filter", on=True)
+                 app.click("reporter.btnFilter")
+                 wait_for_callsigns(app, ["VK5DGR", "W6XYZ"])
+-                check_filter_button(app, "Filter+", on=False)
++                check_filter_button(app, "Filter", on=False)
+                 app.click("reporter.btnFilter")
+                 wait_for_callsigns(app, ["W6XYZ"])
+ 
+@@ -2431,7 +2470,7 @@ def test_filter_conflicts():
+                 # now: no pop-up.
+                 quick_filter(CALLSIGN, "Is", "VK5DGR")
+                 wait_for_callsigns(app, [])
+-                check_filter_button(app, "Filter+", on=True)
++                check_filter_button(app, "Filter", on=True)
+                 check_equal(app.message_boxes(clear=True), [], "Message boxes")
+                 app.menu("Filter/Clear Quick Filter", window="reporter")
+                 wait_for_callsigns(app, ["W6XYZ"])
+@@ -2452,7 +2491,7 @@ def test_filter_conflicts():
+                 app.column_context_menu(LIST, MESSAGE, choose="Starts with a number")
+                 quick_filter(DISTANCE, ">  (Greater than)", "2000")
+                 wait_for_callsigns(app, [])
+-                check_filter_button(app, "Filter+", on=False)
++                check_filter_button(app, "Filter", on=False)
+                 check_equal(app.message_boxes(clear=True), [], "Message boxes with the Saved Filter off")
+                 app.click("reporter.btnFilter")
+                 wait_for_message("Your Quick Filter conflicts and has been cleared.")
+@@ -2472,7 +2511,7 @@ def test_filter_conflicts():
+                 quick_filter(DISTANCE, ">  (Greater than)", "2000")
+                 wait_for_callsigns(app, far)
+                 app.menu("Filter/" + talking, window="reporter")
+-                check_filter_button(app, "Filter+", on=True)
++                check_filter_button(app, "Filter", on=True)
+                 wait_for_callsigns(app, far)
+                 check_equal(app.message_boxes(clear=True), [], "Message boxes")
+ 
+@@ -2482,7 +2521,7 @@ def test_filter_conflicts():
+                 app.menu("Filter/" + EXAMPLE_FILTERS["Near"], window="reporter")
+                 quick_filter(DISTANCE, "<  (Less than)", "500")
+                 wait_for_callsigns(app, ["W6XYZ"])
+-                check_filter_button(app, "Filter+", on=True)
++                check_filter_button(app, "Filter", on=True)
+                 check_equal(app.message_boxes(clear=True), [], "Message boxes")
+                 open_filter_editor(app)
+                 app.set_value("filterEditor.condition0", "more than")
+@@ -2491,7 +2530,7 @@ def test_filter_conflicts():
+                 box = wait_for_message("\"Near\" has been saved, but it conflicts with your Quick Filter.")
+                 check(box["style"] & 0x0A == 0x0A, "Two answers offered: style %#x" % box["style"])
+                 wait_for_callsigns(app, ["W6XYZ"])
+-                check_filter_button(app, "Filter+", on=False)
++                check_filter_button(app, "Filter", on=False)
+                 check_equal(is_chosen(app, "Near  –  Within 1000km"), True, "Near chosen")
+ 
+                 # ... and a new one isn't turned on, nor what was in use.
+@@ -2500,7 +2539,7 @@ def test_filter_conflicts():
+                 close_filter_editor(app, "btnSaveAsNew")
+                 wait_for_message("\"Far\" has been saved, but it conflicts with your Quick Filter.")
+                 wait_for_callsigns(app, ["W6XYZ"])
+-                check_filter_button(app, "Filter+", on=False)
++                check_filter_button(app, "Filter", on=False)
+                 check_equal(is_chosen(app, "Far  –  Within 1000km"), False, "Far chosen")
+                 check_equal(is_chosen(app, "Near  –  Within 1000km"), True, "Near chosen")
+ 
