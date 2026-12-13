@@ -573,15 +573,22 @@ if (( ${#patches[@]} > 0 )); then
     echo "Applying $patch"
     _patch_out=$(patch -p1 --forward < /home/${user}/freedv-rade-build/$patch 2>&1)
     _patch_exit=$?
-    echo "$_patch_out"
-    if (( _patch_exit != 0 )); then
-        if echo "$_patch_out" | grep -q "previously applied\|Skipping patch"; then
-            echo "WARNING: $patch appears already applied (included in a merged PR?) — skipping."
-        else
-            echo "$patch failed to apply.  pwd= $(pwd)"
-            exit 1
-        fi
+    if (( _patch_exit != 0 )) && echo "$_patch_out" | grep -q "previously applied\|Skipping patch"; then
+        # Already applied: patch still writes a .rej for each file it skipped.
+        # Delete them, so 'git add -A' below doesn't commit them, and leave
+        # "saving rejects" out of the log, where the build-failure check after
+        # make would take it for a dependency's patch failing.
+        while IFS= read -r _rej; do
+            [[ -n "$_rej" ]] && rm -f -- "$_rej"
+        done < <(echo "$_patch_out" | sed -n 's/.* -- saving rejects to file \(.*\.rej\)$/\1/p')
+        echo "$_patch_out" | sed 's/ -- saving rejects to file .*\.rej$//'
+        echo "WARNING: $patch appears already applied (included in a merged PR?) — skipping."
+    elif (( _patch_exit != 0 )); then
+        echo "$_patch_out"
+        echo "$patch failed to apply.  pwd= $(pwd)"
+        exit 1
     else
+        echo "$_patch_out"
         _bi_patches+=("${patch#patches/}")
     fi
     done
