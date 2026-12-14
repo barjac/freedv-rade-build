@@ -1,3 +1,67 @@
+diff --git a/src/config/ConfigurationDataElement.h b/src/config/ConfigurationDataElement.h
+index f82b59854..15ab30b23 100644
+--- a/src/config/ConfigurationDataElement.h
++++ b/src/config/ConfigurationDataElement.h
+@@ -49,6 +49,9 @@ namespace ConfigChange
+         // The running audio keeps a copy of it, which is updated as soon as
+         // nothing's starting, stopping or restarting it (no restart needed).
+         UPDATES_RUNNING_AUDIO = UINT32_C(1) << 5,
++        // The Time-Out Timer of a transmission in progress is changed to
++        // match straight away (no restart needed).
++        UPDATES_RUNNING_TOT = UINT32_C(1) << 6,
+     };
+ }
+ 
+diff --git a/src/config/RigControlConfiguration.cpp b/src/config/RigControlConfiguration.cpp
+index ad39a9d01..b8e6bd9e2 100644
+--- a/src/config/RigControlConfiguration.cpp
++++ b/src/config/RigControlConfiguration.cpp
+@@ -53,8 +53,8 @@ RigControlConfiguration::RigControlConfiguration()
+     , serialPTTInputPolarityCTS("/Rig/CTSPolarity", false, ConfigChange::REOPENS_PTT_INPUT)
+         
+     , leftChannelVoxTone("/Rig/leftChannelVoxTone",  false, ConfigChange::UPDATES_RUNNING_AUDIO)
+-    , totTimerEnabled("/Rig/TotTimerEnabled", true)
+-    , totTimerSecs("/Rig/TotTimerSecs", 180)
++    , totTimerEnabled("/Rig/TotTimerEnabled", true, ConfigChange::UPDATES_RUNNING_TOT)
++    , totTimerSecs("/Rig/TotTimerSecs", 180, ConfigChange::UPDATES_RUNNING_TOT)
+ {
+     // Whatever's typed into Settings, or written into the config file, has
+     // to stay within what these are used for: a CI-V address is a byte, the
+diff --git a/src/config/test/ConfigurationMergeTest.cpp b/src/config/test/ConfigurationMergeTest.cpp
+index 7132f4e35..8fcdd0d4c 100644
+--- a/src/config/test/ConfigurationMergeTest.cpp
++++ b/src/config/test/ConfigurationMergeTest.cpp
+@@ -176,6 +176,13 @@ bool saysWhatChangesNeed()
+         m.edited.rigControlConfiguration.leftChannelVoxTone = true;
+         result &= check("VOX tone", m.merge(), (uint32_t)ConfigChange::UPDATES_RUNNING_AUDIO);
+     }
++    {
++        // The Time-Out Timer of a transmission in progress follows it.
++        Merge m;
++        m.edited.rigControlConfiguration.totTimerEnabled = !m.live.rigControlConfiguration.totTimerEnabled.get();
++        m.edited.rigControlConfiguration.totTimerSecs = m.live.rigControlConfiguration.totTimerSecs.get() + 60;
++        result &= check("Time-Out Timer", m.merge(), (uint32_t)ConfigChange::UPDATES_RUNNING_TOT);
++    }
+     {
+         // Taken up as they're used: nothing to do, and no event.
+         Merge m;
+diff --git a/src/main.cpp b/src/main.cpp
+index df0b16230..3f65fd261 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -3353,6 +3353,12 @@ void MainFrame::onSettingsChanged_(uint32_t effects)
+         effects &= ~ConfigChange::UPDATES_RUNNING_AUDIO;
+     }
+ 
++    if (effects & ConfigChange::UPDATES_RUNNING_TOT)
++    {
++        applyTotSettingsMidTx_();
++        effects &= ~ConfigChange::UPDATES_RUNNING_TOT;
++    }
++
+     if (effects == ConfigChange::NONE ||
+         (!m_RxRunning.load(std::memory_order_acquire) && !onOffInProgress_))
+     {
 diff --git a/src/main.h b/src/main.h
 index 95fea8ee5..f5a9eb7a1 100644
 --- a/src/main.h
@@ -11,27 +75,17 @@ index 95fea8ee5..f5a9eb7a1 100644
          void OnSetMonitorVKAudio( wxCommandEvent& event );
          void OnSetMonitorTxAudio( wxCommandEvent& event );
 diff --git a/src/ongui.cpp b/src/ongui.cpp
-index ba93568ab..89a7f1d13 100644
+index ba93568ab..195433588 100644
 --- a/src/ongui.cpp
 +++ b/src/ongui.cpp
-@@ -212,6 +212,9 @@ void MainFrame::OnToolsOptions(wxCommandEvent& event)
- 
-     if (optionsDlg->ShowModal() == wxOK)
-     {
-+        // TOT on/off or length may have changed while transmitting.
-+        applyTotSettingsMidTx_();
-+
-         // Enable/disable FreeDV Reporter quick options
-         m_reporterHidden->Enable(
-             wxGetApp().appConfiguration.reportingConfiguration.reportingEnabled &&
-@@ -1346,6 +1349,59 @@ void MainFrame::OnTOTTimer(wxTimerEvent&)
+@@ -1346,6 +1346,59 @@ void MainFrame::OnTOTTimer(wxTimerEvent&)
      }
  }
  
 +//-------------------------------------------------------------------------
 +// applyTotSettingsMidTx_()
 +// The TOT reads its settings when TX starts. Apply changes made in the
-+// Settings dialog during TX to the TOT already running.
++// Settings dialog during TX (OK or Apply) to the TOT already running.
 +//-------------------------------------------------------------------------
 +void MainFrame::applyTotSettingsMidTx_()
 +{
@@ -84,7 +138,7 @@ index ba93568ab..89a7f1d13 100644
  void MainFrame::OnPttKeyPollTimer(wxTimerEvent&)
  {
      if (!PttKeyDown_)
-@@ -1393,6 +1449,9 @@ void MainFrame::OnTOTWarningTimer(wxTimerEvent&)
+@@ -1393,6 +1446,9 @@ void MainFrame::OnTOTWarningTimer(wxTimerEvent&)
                      
                      if (!g_tx.load(std::memory_order_acquire) || m_totCurrentDurationMs <= 0)
                          return;
