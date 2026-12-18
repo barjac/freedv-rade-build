@@ -1,0 +1,3833 @@
+diff --git a/USER_MANUAL.html b/USER_MANUAL.html
+index 099773566..b5faf0625 100644
+--- a/USER_MANUAL.html
++++ b/USER_MANUAL.html
+@@ -239,6 +239,14 @@ class="header-section-number">2.3.2.1</span> Hamlib</h4>
+ <p>Hamlib comes with a default serial rate for each radio. If your radio
+ has a different serial rate change the Serial Rate drop down box to
+ match your radio.</p>
++<p>Hamlib also chooses how the serial port’s flow control is handled,
++which for some radios means waiting for a CTS line that never comes: USB
++to serial interfaces often carry only the TX, RX and ground wires. If
++FreeDV times out while connecting to a radio that works with other
++programs, change the Serial Handshake drop down box to “None”. “Default”
++leaves whatever Hamlib has for the radio in place. Importing settings
++from WSJT-X (or WS, JTDX or JS8Call) in the Setup Wizard brings its
++handshake setting across too.</p>
+ <p>When <strong>Test</strong> is pressed, the “Serial Params” field is
+ populated and displayed. This will help track down any mismatches
+ between Hamlib and your radio.</p>
+@@ -1251,6 +1259,9 @@ receive. (PR #1632, #1649, #1690) - thanks <span class="citation"
+ data-cites="barjac">@barjac</span>!</li>
+ <li>FreeDV Reporter: report which sideband (USB or LSB) the radio is on,
+ and show other stations’ after their frequencies. (PR #1644)</li>
++<li>Move every Predefined Frequency below 10 MHz down by 3 kHz, except
++for 60 meters (one time only). (PR #1663)</li>
++<li>Hamlib: Add serial flow control option. (PR #1699)</li>
+ </ul></li>
+ <li>Bugfixes:
+ <ul>
+@@ -1272,6 +1283,7 @@ version, be removed from the list. (PR #1660)</li>
+ FreeDV Reporter accepts, and show one it won’t in red. The Setup Wizard
+ says when a callsign imported from another program isn’t one, instead of
+ importing it. (PR #1670, #1672)</li>
++<li>Various memory safety improvements. (PR #1687)</li>
+ </ul></li>
+ <li>Build system:
+ <ul>
+diff --git a/USER_MANUAL.md b/USER_MANUAL.md
+index 9b746f7a6..a8d025bf2 100644
+--- a/USER_MANUAL.md
++++ b/USER_MANUAL.md
+@@ -181,6 +181,15 @@ Hamlib comes with a default serial rate for each radio.  If your radio
+ has a different serial rate change the Serial Rate drop down box to
+ match your radio.
+ 
++Hamlib also chooses how the serial port's flow control is handled, which
++for some radios means waiting for a CTS line that never comes: USB to
++serial interfaces often carry only the TX, RX and ground wires.  If FreeDV
++times out while connecting to a radio that works with other programs,
++change the Serial Handshake drop down box to "None".  "Default" leaves
++whatever Hamlib has for the radio in place.  Importing settings from WSJT-X
++(or WS, JTDX or JS8Call) in the Setup Wizard brings its handshake setting
++across too.
++
+ When **Test** is pressed, the "Serial Params" field is populated and
+ displayed.  This will help track down any mismatches between Hamlib
+ and your radio.
+@@ -1017,6 +1026,8 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
+     * Settings: apply every setting while running, restarting the audio or reconnecting to the radio and reporting services as needed, once back on receive. (PR #1632, #1649, #1690) - thanks @barjac!
+     * FreeDV Reporter: report which sideband (USB or LSB) the radio is on, and show other stations' after their frequencies. (PR #1644)
+     * FreeDV Reporter: add Saved Filters, chosen and turned off and on with one button, and shared as files. Filters set from a column's heading are now one Quick Filter, with more comparisons, which can be saved as Saved Filters. The idle filter is now in the Last TX heading's menu and in Saved Filters, so needs to be set up again if it was on; column filters from earlier versions aren't carried over. (PR #1677)
++    * Move every Predefined Frequency below 10 MHz down by 3 kHz, except for 60 meters (one time only). (PR #1663)
++    * Hamlib: Add serial flow control option. (PR #1699)
+ 2. Bugfixes:
+     * Fix silence being mixed into the first half second of each transmission, and holes in the signal at its start. (PR #1562)
+     * Hamlib/OmniRig: fix the radio sometimes being put back on FreeDV's frequency after being tuned elsewhere just after Start. (PR #1632)
+@@ -1024,6 +1035,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
+     * Settings and Setup Wizard: with reporting on, require a callsign and a valid grid square/locator before saving, and show a grid square that isn't one in red. The Setup Wizard says when a grid square imported from another program isn't one, instead of importing it. (PR #1655, #1659)
+     * Settings: let a frequency too small to show, saved by an earlier version, be removed from the list. (PR #1660)
+     * Settings and Setup Wizard: with reporting on, require a callsign FreeDV Reporter accepts, and show one it won't in red. The Setup Wizard says when a callsign imported from another program isn't one, instead of importing it. (PR #1670, #1672)
++    * Various memory safety improvements. (PR #1687)
+ 3. Build system:
+     * Update wxWidgets to 3.4.0. (PR #1560, #1556, #1691)
+     * CI: only build with PGO, run the tests and report coverage on merges; other pushes get unsigned packages to try out. (PR #1563, #1585)
+diff --git a/USER_MANUAL.pdf b/USER_MANUAL.pdf
+index 673967cc6..983399e39 100644
+Binary files a/USER_MANUAL.pdf and b/USER_MANUAL.pdf differ
+diff --git a/po/freedv.pot b/po/freedv.pot
+index 88fe9eb38..6e3155de5 100644
+--- a/po/freedv.pot
++++ b/po/freedv.pot
+@@ -8,7 +8,7 @@ msgid ""
+ msgstr ""
+ "Project-Id-Version: FreeDV 3.0.0\n"
+ "Report-Msgid-Bugs-To: https://github.com/freedv/freedv-gui/issues\n"
+-"POT-Creation-Date: 2026-12-13 12:39+0000\n"
++"POT-Creation-Date: 2026-12-18 00:11+0000\n"
+ "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+ "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+ "Language-Team: LANGUAGE <LL@li.org>\n"
+@@ -98,7 +98,8 @@ msgstr ""
+ msgid "Enable"
+ msgstr ""
+ 
+-#: src/gui/dialogs/dlg_filter.cpp
++#: src/gui/dialogs/dlg_filter.cpp src/gui/dialogs/dlg_options.cpp
++#: src/gui/dialogs/dlg_setup_wizard.cpp
+ msgid "Default"
+ msgstr ""
+ 
+@@ -288,17 +289,31 @@ msgid "Serial Rate:"
+ msgstr ""
+ 
+ #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+-msgid "PTT uses:"
++msgid "Serial Handshake:"
+ msgstr ""
+ 
+ #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+-msgid "PTT Serial Device:"
++msgid ""
++"Flow control on the Hamlib serial port; choose None for radios whose USB "
++"interface has no RTS/CTS lines"
+ msgstr ""
+ 
+ #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+ msgid "None"
+ msgstr ""
+ 
++#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
++msgid "Hardware"
++msgstr ""
++
++#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
++msgid "PTT uses:"
++msgstr ""
++
++#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
++msgid "PTT Serial Device:"
++msgstr ""
++
+ #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+ msgid "CAT via Data port"
+ msgstr ""
+@@ -970,7 +985,7 @@ msgid "Description:"
+ msgstr ""
+ 
+ #: src/gui/dialogs/dlg_reporter_filters.cpp
+-msgid "Shown with the name in the Filter menu (optional)."
++msgid "Shown with the name in the Filter button's menu (optional)."
+ msgstr ""
+ 
+ #: src/gui/dialogs/dlg_reporter_filters.cpp
+@@ -986,19 +1001,23 @@ msgid "Add condition"
+ msgstr ""
+ 
+ #: src/gui/dialogs/dlg_reporter_filters.cpp
+-msgid "Remove condition"
++msgid "Save as new"
+ msgstr ""
+ 
+ #: src/gui/dialogs/dlg_reporter_filters.cpp
+-msgid "Removes the selected row."
++msgid "Save"
+ msgstr ""
+ 
+ #: src/gui/dialogs/dlg_reporter_filters.cpp
+-msgid "Save as new"
++msgid "Apply"
+ msgstr ""
+ 
+ #: src/gui/dialogs/dlg_reporter_filters.cpp
+-msgid "Save"
++msgid "Saves the filter and turns it on, leaving this window open."
++msgstr ""
++
++#: src/gui/dialogs/dlg_reporter_filters.cpp
++msgid "Remove this condition"
+ msgstr ""
+ 
+ #: src/gui/dialogs/dlg_reporter_filters.cpp
+@@ -1054,6 +1073,12 @@ msgstr ""
+ msgid "Saves the filter under its new name and turns it on."
+ msgstr ""
+ 
++#. TRANSLATORS: %s is a folder.
++#: src/gui/dialogs/dlg_reporter_filters.cpp
++#, c-format
++msgid "Saved Filters are kept in %s"
++msgstr ""
++
+ #: src/gui/dialogs/dlg_reporter_filters.cpp src/gui/dialogs/freedv_reporter.cpp
+ msgid "Quick Filter"
+ msgstr ""
+@@ -1469,6 +1494,14 @@ msgstr ""
+ msgid "New..."
+ msgstr ""
+ 
++#: src/gui/dialogs/freedv_reporter.cpp
++msgid "Save filter as..."
++msgstr ""
++
++#: src/gui/dialogs/freedv_reporter.cpp
++msgid "Save the full current filter state as a new filter"
++msgstr ""
++
+ #: src/gui/dialogs/freedv_reporter.cpp
+ msgid "Edit..."
+ msgstr ""
+@@ -1568,7 +1601,11 @@ msgid "Click: filter on/off (amber = on)"
+ msgstr ""
+ 
+ #: src/gui/dialogs/freedv_reporter.cpp
+-msgid "Choose a filter from the Filter menu"
++msgid "Right-click: choose a filter"
++msgstr ""
++
++#: src/gui/dialogs/freedv_reporter.cpp
++msgid "Click or right-click: choose a filter"
+ msgstr ""
+ 
+ #: src/gui/dialogs/freedv_reporter.cpp
+@@ -1657,6 +1694,11 @@ msgstr ""
+ msgid "Couldn't write %s."
+ msgstr ""
+ 
++#: src/gui/dialogs/freedv_reporter.cpp
++#, c-format
++msgid "idle %s"
++msgstr ""
++
+ #. TRANSLATORS: %s is what a column's filtered by, e.g. "less than 1000km".
+ #: src/gui/dialogs/freedv_reporter.cpp
+ #, c-format
+@@ -1668,6 +1710,12 @@ msgstr ""
+ msgid "Quick Filter (off): %s"
+ msgstr ""
+ 
++#. TRANSLATORS: the filter's name, then what it filters a column by, e.g. "less than 1000km".
++#: src/gui/dialogs/freedv_reporter.cpp
++#, c-format
++msgid "Saved Filter \"%s\": %s"
++msgstr ""
++
+ #: src/gui/dialogs/freedv_reporter.cpp
+ msgid "Enter value for Quick Filter:"
+ msgstr ""
+@@ -1678,6 +1726,12 @@ msgstr ""
+ msgid "Enter value for Quick Filter (%s):"
+ msgstr ""
+ 
++#: src/gui/dialogs/freedv_reporter.cpp
++msgid ""
++"Time since the station last transmitted or, if it hasn't yet, since it "
++"connected."
++msgstr ""
++
+ #: src/gui/dialogs/freedv_reporter.cpp
+ #, c-format
+ msgid "Temporarily combined with Saved Filter \"%s\""
+@@ -1695,6 +1749,14 @@ msgstr ""
+ msgid "OK"
+ msgstr ""
+ 
++#: src/gui/dialogs/freedv_reporter.cpp
++msgid "Idle less than (minutes)"
++msgstr ""
++
++#: src/gui/dialogs/freedv_reporter.cpp
++msgid "Idle more than (minutes)"
++msgstr ""
++
+ #: src/gui/dialogs/freedv_reporter.cpp
+ msgid "Remove this column from Quick Filter"
+ msgstr ""
+diff --git a/po/lv.po b/po/lv.po
+index b9ccbf330..2a86169cd 100644
+--- a/po/lv.po
++++ b/po/lv.po
+@@ -7,7 +7,7 @@ msgid ""
+ msgstr ""
+ "Project-Id-Version: freedv 3.0.0-dev1\n"
+ "Report-Msgid-Bugs-To: https://github.com/freedv/freedv-gui/issues\n"
+-"POT-Creation-Date: 2026-12-13 12:39+0000\n"
++"POT-Creation-Date: 2026-12-18 00:11+0000\n"
+ "PO-Revision-Date: 2026-11-07 20:35+0200\n"
+ "Last-Translator: Rihards Priedītis <rprieditis@gmail.com>\n"
+ "Language-Team: Latvian <translation-team-lv@googlegroups.com>\n"
+@@ -104,7 +104,8 @@ msgstr ""
+ msgid "Enable"
+ msgstr "Iespējot"
+ 
+-#: src/gui/dialogs/dlg_filter.cpp
++#: src/gui/dialogs/dlg_filter.cpp src/gui/dialogs/dlg_options.cpp
++#: src/gui/dialogs/dlg_setup_wizard.cpp
+ msgid "Default"
+ msgstr "Noklusējums"
+ 
+@@ -294,17 +295,32 @@ msgid "Serial Rate:"
+ msgstr "Seriālais ātrums:"
+ 
+ #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+-msgid "PTT uses:"
+-msgstr "PTT izmanto:"
++#, fuzzy
++msgid "Serial Handshake:"
++msgstr "Seriālais ātrums:"
+ 
+ #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+-msgid "PTT Serial Device:"
+-msgstr "PTT seriālā ierīce:"
++msgid ""
++"Flow control on the Hamlib serial port; choose None for radios whose USB "
++"interface has no RTS/CTS lines"
++msgstr ""
+ 
+ #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+ msgid "None"
+ msgstr "Nav"
+ 
++#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
++msgid "Hardware"
++msgstr ""
++
++#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
++msgid "PTT uses:"
++msgstr "PTT izmanto:"
++
++#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
++msgid "PTT Serial Device:"
++msgstr "PTT seriālā ierīce:"
++
+ #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+ msgid "CAT via Data port"
+ msgstr "CAT caur datu portu"
+@@ -1012,7 +1028,7 @@ msgid "Description:"
+ msgstr ""
+ 
+ #: src/gui/dialogs/dlg_reporter_filters.cpp
+-msgid "Shown with the name in the Filter menu (optional)."
++msgid "Shown with the name in the Filter button's menu (optional)."
+ msgstr ""
+ 
+ #: src/gui/dialogs/dlg_reporter_filters.cpp
+@@ -1029,23 +1045,26 @@ msgid "Add condition"
+ msgstr "%d sekunžu atlicis"
+ 
+ #: src/gui/dialogs/dlg_reporter_filters.cpp
+-#, fuzzy
+-msgid "Remove condition"
+-msgstr "%d sekunžu atlicis"
++msgid "Save as new"
++msgstr ""
+ 
+ #: src/gui/dialogs/dlg_reporter_filters.cpp
+-#, fuzzy
+-msgid "Removes the selected row."
+-msgstr "Noņemt atlasīto no saraksta"
++msgid "Save"
++msgstr ""
+ 
+ #: src/gui/dialogs/dlg_reporter_filters.cpp
+-msgid "Save as new"
++msgid "Apply"
+ msgstr ""
+ 
+ #: src/gui/dialogs/dlg_reporter_filters.cpp
+-msgid "Save"
++msgid "Saves the filter and turns it on, leaving this window open."
+ msgstr ""
+ 
++#: src/gui/dialogs/dlg_reporter_filters.cpp
++#, fuzzy
++msgid "Remove this condition"
++msgstr "%d sekunžu atlicis"
++
+ #: src/gui/dialogs/dlg_reporter_filters.cpp
+ msgid ""
+ "Time since the station last transmitted or, if it hasn't yet, since it "
+@@ -1100,6 +1119,12 @@ msgstr ""
+ msgid "Saves the filter under its new name and turns it on."
+ msgstr ""
+ 
++#. TRANSLATORS: %s is a folder.
++#: src/gui/dialogs/dlg_reporter_filters.cpp
++#, fuzzy, c-format
++msgid "Saved Filters are kept in %s"
++msgstr "Filtrs"
++
+ #: src/gui/dialogs/dlg_reporter_filters.cpp src/gui/dialogs/freedv_reporter.cpp
+ #, fuzzy
+ msgid "Quick Filter"
+@@ -1532,6 +1557,15 @@ msgstr "Filtrs"
+ msgid "New..."
+ msgstr ""
+ 
++#: src/gui/dialogs/freedv_reporter.cpp
++#, fuzzy
++msgid "Save filter as..."
++msgstr "Filtrs"
++
++#: src/gui/dialogs/freedv_reporter.cpp
++msgid "Save the full current filter state as a new filter"
++msgstr ""
++
+ #: src/gui/dialogs/freedv_reporter.cpp
+ #, fuzzy
+ msgid "Edit..."
+@@ -1637,7 +1671,11 @@ msgid "Click: filter on/off (amber = on)"
+ msgstr ""
+ 
+ #: src/gui/dialogs/freedv_reporter.cpp
+-msgid "Choose a filter from the Filter menu"
++msgid "Right-click: choose a filter"
++msgstr ""
++
++#: src/gui/dialogs/freedv_reporter.cpp
++msgid "Click or right-click: choose a filter"
+ msgstr ""
+ 
+ #: src/gui/dialogs/freedv_reporter.cpp
+@@ -1732,6 +1770,11 @@ msgstr "Filtrs"
+ msgid "Couldn't write %s."
+ msgstr "Neizdevās atvērt: %s"
+ 
++#: src/gui/dialogs/freedv_reporter.cpp
++#, c-format
++msgid "idle %s"
++msgstr ""
++
+ #. TRANSLATORS: %s is what a column's filtered by, e.g. "less than 1000km".
+ #: src/gui/dialogs/freedv_reporter.cpp
+ #, fuzzy, c-format
+@@ -1743,6 +1786,12 @@ msgstr "Filtrs"
+ msgid "Quick Filter (off): %s"
+ msgstr "Filtrs"
+ 
++#. TRANSLATORS: the filter's name, then what it filters a column by, e.g. "less than 1000km".
++#: src/gui/dialogs/freedv_reporter.cpp
++#, fuzzy, c-format
++msgid "Saved Filter \"%s\": %s"
++msgstr "Filtrs"
++
+ #: src/gui/dialogs/freedv_reporter.cpp
+ #, fuzzy
+ msgid "Enter value for Quick Filter:"
+@@ -1754,6 +1803,12 @@ msgstr "Ievadiet kolonnas filtra vērtību:"
+ msgid "Enter value for Quick Filter (%s):"
+ msgstr "Ievadiet kolonnas filtra vērtību:"
+ 
++#: src/gui/dialogs/freedv_reporter.cpp
++msgid ""
++"Time since the station last transmitted or, if it hasn't yet, since it "
++"connected."
++msgstr ""
++
+ #: src/gui/dialogs/freedv_reporter.cpp
+ #, c-format
+ msgid "Temporarily combined with Saved Filter \"%s\""
+@@ -1772,6 +1827,16 @@ msgstr "Atpakaļatkāpe"
+ msgid "OK"
+ msgstr ""
+ 
++#: src/gui/dialogs/freedv_reporter.cpp
++#, fuzzy
++msgid "Idle less than (minutes)"
++msgstr "Dīkstāvē ilgāk par (minūtēm)..."
++
++#: src/gui/dialogs/freedv_reporter.cpp
++#, fuzzy
++msgid "Idle more than (minutes)"
++msgstr "Dīkstāvē ilgāk par (minūtēm)..."
++
+ #: src/gui/dialogs/freedv_reporter.cpp
+ msgid "Remove this column from Quick Filter"
+ msgstr ""
+@@ -3196,6 +3261,10 @@ msgstr "Pārāk daudz kanālu"
+ msgid "Voice Keyer: Playing file %s to mic input"
+ msgstr "Balss manipulators: atskaņo failu %s mikrofona ievadē"
+ 
++#, fuzzy
++#~ msgid "Removes the selected row."
++#~ msgstr "Noņemt atlasīto no saraksta"
++
+ #, fuzzy
+ #~ msgid "Clear Quick Filter"
+ #~ msgstr "Notīrīt kolonnas filtru"
+@@ -3211,9 +3280,6 @@ msgstr "Balss manipulators: atskaņo failu %s mikrofona ievadē"
+ #~ msgid "Filter Off"
+ #~ msgstr "Filtrs"
+ 
+-#~ msgid "Idle more than (minutes)..."
+-#~ msgstr "Dīkstāvē ilgāk par (minūtēm)..."
+-
+ #~ msgid "Disabled"
+ #~ msgstr "Atspējots"
+ 
+diff --git a/po/pt_BR.po b/po/pt_BR.po
+index d4d3d5588..d1fa9f93d 100644
+--- a/po/pt_BR.po
++++ b/po/pt_BR.po
+@@ -8,7 +8,7 @@ msgid ""
+ msgstr ""
+ "Project-Id-Version: FreeDV 3.0.0\n"
+ "Report-Msgid-Bugs-To: https://github.com/freedv/freedv-gui/issues\n"
+-"POT-Creation-Date: 2026-12-13 12:39+0000\n"
++"POT-Creation-Date: 2026-12-18 00:11+0000\n"
+ "PO-Revision-Date: 2026-10-06 14:00+ZONE\n"
+ "Last-Translator: manotroll <manotroll@gmail.com>\n"
+ "Language-Team: Brazilian Portuguese <ldpbr-"
+@@ -103,7 +103,8 @@ msgstr ""
+ msgid "Enable"
+ msgstr "Habilitar"
+ 
+-#: src/gui/dialogs/dlg_filter.cpp
++#: src/gui/dialogs/dlg_filter.cpp src/gui/dialogs/dlg_options.cpp
++#: src/gui/dialogs/dlg_setup_wizard.cpp
+ msgid "Default"
+ msgstr "Padrão"
+ 
+@@ -293,17 +294,32 @@ msgid "Serial Rate:"
+ msgstr "Taxa serial:"
+ 
+ #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+-msgid "PTT uses:"
+-msgstr "O PTT utiliza:"
++#, fuzzy
++msgid "Serial Handshake:"
++msgstr "Taxa serial:"
+ 
+ #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+-msgid "PTT Serial Device:"
+-msgstr "Dispositivo serial PTT:"
++msgid ""
++"Flow control on the Hamlib serial port; choose None for radios whose USB "
++"interface has no RTS/CTS lines"
++msgstr ""
+ 
+ #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+ msgid "None"
+ msgstr "Nenhum"
+ 
++#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
++msgid "Hardware"
++msgstr ""
++
++#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
++msgid "PTT uses:"
++msgstr "O PTT utiliza:"
++
++#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
++msgid "PTT Serial Device:"
++msgstr "Dispositivo serial PTT:"
++
+ #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+ msgid "CAT via Data port"
+ msgstr "CAT via porta de dados"
+@@ -1009,7 +1025,7 @@ msgid "Description:"
+ msgstr ""
+ 
+ #: src/gui/dialogs/dlg_reporter_filters.cpp
+-msgid "Shown with the name in the Filter menu (optional)."
++msgid "Shown with the name in the Filter button's menu (optional)."
+ msgstr ""
+ 
+ #: src/gui/dialogs/dlg_reporter_filters.cpp
+@@ -1026,23 +1042,26 @@ msgid "Add condition"
+ msgstr "%d segundo restante"
+ 
+ #: src/gui/dialogs/dlg_reporter_filters.cpp
+-#, fuzzy
+-msgid "Remove condition"
+-msgstr "%d segundo restante"
++msgid "Save as new"
++msgstr ""
+ 
+ #: src/gui/dialogs/dlg_reporter_filters.cpp
+-#, fuzzy
+-msgid "Removes the selected row."
+-msgstr "Remover os selecionados da lista"
++msgid "Save"
++msgstr ""
+ 
+ #: src/gui/dialogs/dlg_reporter_filters.cpp
+-msgid "Save as new"
++msgid "Apply"
+ msgstr ""
+ 
+ #: src/gui/dialogs/dlg_reporter_filters.cpp
+-msgid "Save"
++msgid "Saves the filter and turns it on, leaving this window open."
+ msgstr ""
+ 
++#: src/gui/dialogs/dlg_reporter_filters.cpp
++#, fuzzy
++msgid "Remove this condition"
++msgstr "%d segundo restante"
++
+ #: src/gui/dialogs/dlg_reporter_filters.cpp
+ msgid ""
+ "Time since the station last transmitted or, if it hasn't yet, since it "
+@@ -1097,6 +1116,12 @@ msgstr ""
+ msgid "Saves the filter under its new name and turns it on."
+ msgstr ""
+ 
++#. TRANSLATORS: %s is a folder.
++#: src/gui/dialogs/dlg_reporter_filters.cpp
++#, fuzzy, c-format
++msgid "Saved Filters are kept in %s"
++msgstr "Definir filtro de coluna"
++
+ #: src/gui/dialogs/dlg_reporter_filters.cpp src/gui/dialogs/freedv_reporter.cpp
+ #, fuzzy
+ msgid "Quick Filter"
+@@ -1534,6 +1559,15 @@ msgstr "Definir filtro de coluna"
+ msgid "New..."
+ msgstr ""
+ 
++#: src/gui/dialogs/freedv_reporter.cpp
++#, fuzzy
++msgid "Save filter as..."
++msgstr "Definir filtro de coluna"
++
++#: src/gui/dialogs/freedv_reporter.cpp
++msgid "Save the full current filter state as a new filter"
++msgstr ""
++
+ #: src/gui/dialogs/freedv_reporter.cpp
+ #, fuzzy
+ msgid "Edit..."
+@@ -1639,7 +1673,11 @@ msgid "Click: filter on/off (amber = on)"
+ msgstr ""
+ 
+ #: src/gui/dialogs/freedv_reporter.cpp
+-msgid "Choose a filter from the Filter menu"
++msgid "Right-click: choose a filter"
++msgstr ""
++
++#: src/gui/dialogs/freedv_reporter.cpp
++msgid "Click or right-click: choose a filter"
+ msgstr ""
+ 
+ #: src/gui/dialogs/freedv_reporter.cpp
+@@ -1733,6 +1771,11 @@ msgstr ""
+ msgid "Couldn't write %s."
+ msgstr "Não foi possível abrir: %s"
+ 
++#: src/gui/dialogs/freedv_reporter.cpp
++#, c-format
++msgid "idle %s"
++msgstr ""
++
+ #. TRANSLATORS: %s is what a column's filtered by, e.g. "less than 1000km".
+ #: src/gui/dialogs/freedv_reporter.cpp
+ #, fuzzy, c-format
+@@ -1744,6 +1787,12 @@ msgstr "Registro rápido"
+ msgid "Quick Filter (off): %s"
+ msgstr "Registro rápido"
+ 
++#. TRANSLATORS: the filter's name, then what it filters a column by, e.g. "less than 1000km".
++#: src/gui/dialogs/freedv_reporter.cpp
++#, fuzzy, c-format
++msgid "Saved Filter \"%s\": %s"
++msgstr "Definir filtro de coluna"
++
+ #: src/gui/dialogs/freedv_reporter.cpp
+ #, fuzzy
+ msgid "Enter value for Quick Filter:"
+@@ -1755,6 +1804,12 @@ msgstr "Insira o valor para o filtro da coluna:"
+ msgid "Enter value for Quick Filter (%s):"
+ msgstr "Insira o valor para o filtro da coluna:"
+ 
++#: src/gui/dialogs/freedv_reporter.cpp
++msgid ""
++"Time since the station last transmitted or, if it hasn't yet, since it "
++"connected."
++msgstr ""
++
+ #: src/gui/dialogs/freedv_reporter.cpp
+ #, c-format
+ msgid "Temporarily combined with Saved Filter \"%s\""
+@@ -1773,6 +1828,16 @@ msgstr "Backspace"
+ msgid "OK"
+ msgstr ""
+ 
++#: src/gui/dialogs/freedv_reporter.cpp
++#, fuzzy
++msgid "Idle less than (minutes)"
++msgstr "Ocioso por mais de (minutos)..."
++
++#: src/gui/dialogs/freedv_reporter.cpp
++#, fuzzy
++msgid "Idle more than (minutes)"
++msgstr "Ocioso por mais de (minutos)..."
++
+ #: src/gui/dialogs/freedv_reporter.cpp
+ msgid "Remove this column from Quick Filter"
+ msgstr ""
+@@ -3187,6 +3252,10 @@ msgstr "Canais demais"
+ msgid "Voice Keyer: Playing file %s to mic input"
+ msgstr "Voice Keyer: Reproduzindo o arquivo %s na entrada do microfone"
+ 
++#, fuzzy
++#~ msgid "Removes the selected row."
++#~ msgstr "Remover os selecionados da lista"
++
+ #, fuzzy
+ #~ msgid "Clear Quick Filter"
+ #~ msgstr "Limpar filtro de coluna"
+@@ -3202,9 +3271,6 @@ msgstr "Voice Keyer: Reproduzindo o arquivo %s na entrada do microfone"
+ #~ msgid "Filter Off"
+ #~ msgstr "Ocioso Desligado"
+ 
+-#~ msgid "Idle more than (minutes)..."
+-#~ msgstr "Ocioso por mais de (minutos)..."
+-
+ #~ msgid "Disabled"
+ #~ msgstr "Desabilitado"
+ 
+diff --git a/po/sv.po b/po/sv.po
+index 61fc6ad32..777f542f3 100644
+--- a/po/sv.po
++++ b/po/sv.po
+@@ -7,7 +7,7 @@ msgid ""
+ msgstr ""
+ "Project-Id-Version: freedv-3.0.0-dev1\n"
+ "Report-Msgid-Bugs-To: https://github.com/freedv/freedv-gui/issues\n"
+-"POT-Creation-Date: 2026-12-13 12:39+0000\n"
++"POT-Creation-Date: 2026-12-18 00:11+0000\n"
+ "PO-Revision-Date: 2026-11-03 18:10+0100\n"
+ "Last-Translator: Daniel Nylander <po@danielnylander.se>\n"
+ "Language-Team: Swedish <tp-sv@listor.tp-sv.se>\n"
+@@ -103,7 +103,8 @@ msgstr ""
+ msgid "Enable"
+ msgstr "Aktivera"
+ 
+-#: src/gui/dialogs/dlg_filter.cpp
++#: src/gui/dialogs/dlg_filter.cpp src/gui/dialogs/dlg_options.cpp
++#: src/gui/dialogs/dlg_setup_wizard.cpp
+ msgid "Default"
+ msgstr "Standard"
+ 
+@@ -293,17 +294,32 @@ msgid "Serial Rate:"
+ msgstr "Seriehastighet:"
+ 
+ #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+-msgid "PTT uses:"
+-msgstr "PTT använder:"
++#, fuzzy
++msgid "Serial Handshake:"
++msgstr "Seriehastighet:"
+ 
+ #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+-msgid "PTT Serial Device:"
+-msgstr "Seriell PTT-enhet:"
++msgid ""
++"Flow control on the Hamlib serial port; choose None for radios whose USB "
++"interface has no RTS/CTS lines"
++msgstr ""
+ 
+ #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+ msgid "None"
+ msgstr "Ingen"
+ 
++#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
++msgid "Hardware"
++msgstr ""
++
++#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
++msgid "PTT uses:"
++msgstr "PTT använder:"
++
++#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
++msgid "PTT Serial Device:"
++msgstr "Seriell PTT-enhet:"
++
+ #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+ msgid "CAT via Data port"
+ msgstr "CAT via dataport"
+@@ -1011,7 +1027,7 @@ msgid "Description:"
+ msgstr ""
+ 
+ #: src/gui/dialogs/dlg_reporter_filters.cpp
+-msgid "Shown with the name in the Filter menu (optional)."
++msgid "Shown with the name in the Filter button's menu (optional)."
+ msgstr ""
+ 
+ #: src/gui/dialogs/dlg_reporter_filters.cpp
+@@ -1028,23 +1044,26 @@ msgid "Add condition"
+ msgstr "%d sekund återstår"
+ 
+ #: src/gui/dialogs/dlg_reporter_filters.cpp
+-#, fuzzy
+-msgid "Remove condition"
+-msgstr "%d sekund återstår"
++msgid "Save as new"
++msgstr ""
+ 
+ #: src/gui/dialogs/dlg_reporter_filters.cpp
+-#, fuzzy
+-msgid "Removes the selected row."
+-msgstr "Ta bort markerade från listan"
++msgid "Save"
++msgstr ""
+ 
+ #: src/gui/dialogs/dlg_reporter_filters.cpp
+-msgid "Save as new"
++msgid "Apply"
+ msgstr ""
+ 
+ #: src/gui/dialogs/dlg_reporter_filters.cpp
+-msgid "Save"
++msgid "Saves the filter and turns it on, leaving this window open."
+ msgstr ""
+ 
++#: src/gui/dialogs/dlg_reporter_filters.cpp
++#, fuzzy
++msgid "Remove this condition"
++msgstr "%d sekund återstår"
++
+ #: src/gui/dialogs/dlg_reporter_filters.cpp
+ msgid ""
+ "Time since the station last transmitted or, if it hasn't yet, since it "
+@@ -1099,6 +1118,12 @@ msgstr ""
+ msgid "Saves the filter under its new name and turns it on."
+ msgstr ""
+ 
++#. TRANSLATORS: %s is a folder.
++#: src/gui/dialogs/dlg_reporter_filters.cpp
++#, fuzzy, c-format
++msgid "Saved Filters are kept in %s"
++msgstr "Filter"
++
+ #: src/gui/dialogs/dlg_reporter_filters.cpp src/gui/dialogs/freedv_reporter.cpp
+ #, fuzzy
+ msgid "Quick Filter"
+@@ -1532,6 +1557,15 @@ msgstr "Filter"
+ msgid "New..."
+ msgstr ""
+ 
++#: src/gui/dialogs/freedv_reporter.cpp
++#, fuzzy
++msgid "Save filter as..."
++msgstr "Filter"
++
++#: src/gui/dialogs/freedv_reporter.cpp
++msgid "Save the full current filter state as a new filter"
++msgstr ""
++
+ #: src/gui/dialogs/freedv_reporter.cpp
+ #, fuzzy
+ msgid "Edit..."
+@@ -1637,7 +1671,11 @@ msgid "Click: filter on/off (amber = on)"
+ msgstr ""
+ 
+ #: src/gui/dialogs/freedv_reporter.cpp
+-msgid "Choose a filter from the Filter menu"
++msgid "Right-click: choose a filter"
++msgstr ""
++
++#: src/gui/dialogs/freedv_reporter.cpp
++msgid "Click or right-click: choose a filter"
+ msgstr ""
+ 
+ #: src/gui/dialogs/freedv_reporter.cpp
+@@ -1732,6 +1770,11 @@ msgstr "Filter"
+ msgid "Couldn't write %s."
+ msgstr "Kunde inte öppna: %s"
+ 
++#: src/gui/dialogs/freedv_reporter.cpp
++#, c-format
++msgid "idle %s"
++msgstr ""
++
+ #. TRANSLATORS: %s is what a column's filtered by, e.g. "less than 1000km".
+ #: src/gui/dialogs/freedv_reporter.cpp
+ #, fuzzy, c-format
+@@ -1743,6 +1786,12 @@ msgstr "Filter"
+ msgid "Quick Filter (off): %s"
+ msgstr "Filter"
+ 
++#. TRANSLATORS: the filter's name, then what it filters a column by, e.g. "less than 1000km".
++#: src/gui/dialogs/freedv_reporter.cpp
++#, fuzzy, c-format
++msgid "Saved Filter \"%s\": %s"
++msgstr "Filter"
++
+ #: src/gui/dialogs/freedv_reporter.cpp
+ #, fuzzy
+ msgid "Enter value for Quick Filter:"
+@@ -1754,6 +1803,12 @@ msgstr "Ange värde för kolumnfiltret:"
+ msgid "Enter value for Quick Filter (%s):"
+ msgstr "Ange värde för kolumnfiltret:"
+ 
++#: src/gui/dialogs/freedv_reporter.cpp
++msgid ""
++"Time since the station last transmitted or, if it hasn't yet, since it "
++"connected."
++msgstr ""
++
+ #: src/gui/dialogs/freedv_reporter.cpp
+ #, c-format
+ msgid "Temporarily combined with Saved Filter \"%s\""
+@@ -1772,6 +1827,16 @@ msgstr "Backsteg"
+ msgid "OK"
+ msgstr ""
+ 
++#: src/gui/dialogs/freedv_reporter.cpp
++#, fuzzy
++msgid "Idle less than (minutes)"
++msgstr "Inaktiv mer än (minuter)..."
++
++#: src/gui/dialogs/freedv_reporter.cpp
++#, fuzzy
++msgid "Idle more than (minutes)"
++msgstr "Inaktiv mer än (minuter)..."
++
+ #: src/gui/dialogs/freedv_reporter.cpp
+ msgid "Remove this column from Quick Filter"
+ msgstr ""
+@@ -3188,6 +3253,10 @@ msgstr "För många kanaler"
+ msgid "Voice Keyer: Playing file %s to mic input"
+ msgstr "Röstnycklare: spelar upp filen %s till mikrofoningången"
+ 
++#, fuzzy
++#~ msgid "Removes the selected row."
++#~ msgstr "Ta bort markerade från listan"
++
+ #, fuzzy
+ #~ msgid "Clear Quick Filter"
+ #~ msgstr "Rensa kolumnfilter"
+@@ -3203,9 +3272,6 @@ msgstr "Röstnycklare: spelar upp filen %s till mikrofoningången"
+ #~ msgid "Filter Off"
+ #~ msgstr "Filter"
+ 
+-#~ msgid "Idle more than (minutes)..."
+-#~ msgstr "Inaktiv mer än (minuter)..."
+-
+ #~ msgid "Disabled"
+ #~ msgstr "Inaktiverad"
+ 
+diff --git a/src/audio/MacAudioEngine.cpp b/src/audio/MacAudioEngine.cpp
+index 9d3b009cd..517c08cf3 100644
+--- a/src/audio/MacAudioEngine.cpp
++++ b/src/audio/MacAudioEngine.cpp
+@@ -21,6 +21,9 @@
+ //=========================================================================
+ 
+ #include <sstream>
++#include <algorithm>
++#include <cstddef>
++#include <vector>
+ 
+ #include "MacAudioEngine.h"
+ #include "MacAudioDevice.h"
+@@ -425,14 +428,20 @@ int MacAudioEngine::getNumChannels_(int coreAudioId, AudioDirection direction)
+         return 0;
+     }
+     
+-    AudioBufferList bufferListPointer;
++    // An AudioBufferList ends in a variable-length array: the size the property
++    // reports covers as many buffers as it's handing back, so it has to be
++    // allocated to that size rather than left on the stack as a single one.
++    size_t storageSize = std::max<size_t>(propertySize, sizeof(AudioBufferList));
++    std::vector<char> bufferListStorage(storageSize);
++    AudioBufferList* bufferList = reinterpret_cast<AudioBufferList*>(bufferListStorage.data());
++
+     status = AudioObjectGetPropertyData(
+         coreAudioId, 
+         &propertyAddress, 
+         0,
+         nullptr, 
+         &propertySize, 
+-        &bufferListPointer);
++        bufferList);
+     if (status != noErr)
+     {
+         reportEngineError("Could not get audio stream configuration");
+@@ -440,9 +449,10 @@ int MacAudioEngine::getNumChannels_(int coreAudioId, AudioDirection direction)
+     }
+     
+     int numChannels = 0;
+-    for (uint32_t index = 0; index < bufferListPointer.mNumberBuffers; index++)
++    size_t maxBuffers = (storageSize - offsetof(AudioBufferList, mBuffers)) / sizeof(AudioBuffer);
++    for (size_t index = 0; index < bufferList->mNumberBuffers && index < maxBuffers; index++)
+     {
+-        numChannels += bufferListPointer.mBuffers[index].mNumberChannels;
++        numChannels += bufferList->mBuffers[index].mNumberChannels;
+     }
+     
+     return numChannels;
+diff --git a/src/audio/PortAudioEngine.cpp b/src/audio/PortAudioEngine.cpp
+index 880297ffa..9d7c24ef6 100644
+--- a/src/audio/PortAudioEngine.cpp
++++ b/src/audio/PortAudioEngine.cpp
+@@ -150,6 +150,7 @@ std::vector<AudioDeviceSpecification> PortAudioEngine::getAudioDeviceList(AudioD
+             // For "whitelisted" devices, also assume channel counts
+             if (IsDeviceWhitelisted_(deviceInfo->name))
+             {
++                device.minChannels = 1;
+                 device.maxChannels = 2;
+             }
+             else
+diff --git a/src/audio/WASAPIAudioDevice.cpp b/src/audio/WASAPIAudioDevice.cpp
+index 8f64085e8..3c37b4c89 100644
+--- a/src/audio/WASAPIAudioDevice.cpp
++++ b/src/audio/WASAPIAudioDevice.cpp
+@@ -214,6 +214,12 @@ void WASAPIAudioDevice::start()
+             WAVEFORMATEXTENSIBLE* extFormat = (WAVEFORMATEXTENSIBLE*)streamFormatPtr;
+             containerBits_ = streamFormatPtr->wBitsPerSample;
+             validBits_ = extFormat->Samples.wValidBitsPerSample;
++            // 0 means "the whole container" (WAVEFORMATEXTENSIBLE); as 0 it
++            // makes the conversions shift by the container's width.
++            if (validBits_ == 0)
++            {
++                validBits_ = streamFormatPtr->wBitsPerSample;
++            }
+             if (extFormat->SubFormat == KSDATAFORMAT_SUBTYPE_PCM)
+             {
+                 isFloatingPoint_ = false;
+diff --git a/src/config/ReportingConfiguration.cpp b/src/config/ReportingConfiguration.cpp
+index de0db600d..da1f3bd22 100644
+--- a/src/config/ReportingConfiguration.cpp
++++ b/src/config/ReportingConfiguration.cpp
+@@ -80,17 +80,17 @@ ReportingConfiguration::ReportingConfiguration()
+ 
+     , useUTCForReporting("/CallsignList/UseUTCTime", false)
+ 
+-    , reportingFrequencyList("/Reporting/FrequencyList", {
+-        wxT("1.8700"),
+-        wxT("3.6250"),
+-        wxT("3.6430"),
+-        wxT("3.6930"),
+-        wxT("3.6970"),
+-        wxT("3.8030"),
++    , reportingFrequencyList("/Reporting/FrequencyListShifted3kHz", {
++        wxT("1.8670"),
++        wxT("3.6220"),
++        wxT("3.6400"),
++        wxT("3.6900"),
++        wxT("3.6940"),
++        wxT("3.8000"),
+         wxT("5.4035"),
+         wxT("5.3685"),
+-        wxT("7.1770"),
+-        wxT("7.1970"),
++        wxT("7.1740"),
++        wxT("7.1940"),
+         wxT("14.2360"),
+         wxT("14.2400"),
+         wxT("18.1180"),
+@@ -120,46 +120,21 @@ ReportingConfiguration::ReportingConfiguration()
+         std::vector<uint64_t> freqs;
+         for (auto& val : list)
+         {
+-            // Frequencies are unfortunately saved in US format (legacy behavior). We need 
+-            // to manually parse and convert to Hz, then output MHz values in the user's current
+-            // locale.
+-            wxStringTokenizer tok(val, ".");
+-            wxString wholeNumber = tok.GetNextToken();
+-            wxString fraction = "0";
+-            if (tok.HasMoreTokens())
+-            {
+-                fraction = tok.GetNextToken();
+-            }
+-
+-            if (fraction.Length() < 6)
+-            {
+-                fraction += wxString('0', 6 - fraction.Length());
+-            }
+-
+-            // Only what FreeDV writes is taken: digits on each side. Anything
+-            // else written into the file (a sign, a word, a number too big
+-            // to be a frequency) is dropped rather than turned into one, and
+-            // digits past the sixth after the point (below 1 Hz) are ignored.
+-            unsigned long long mhz = 0;
+-            unsigned long long hz = 0;
+-            fraction.Truncate(6);
+-            if (!wholeNumber.IsNumber() || !fraction.IsNumber() ||
+-                wholeNumber.StartsWith("-") || fraction.StartsWith("-") ||
+-                !wholeNumber.ToULongLong(&mhz) || !fraction.ToULongLong(&hz) ||
+-                mhz > MAX_FREQUENCY_HZ / 1000000)
++            // Frequencies are unfortunately saved in US format (legacy
++            // behavior), so they're parsed by hand rather than in the user's
++            // locale, then output as MHz (or kHz) values in that locale below.
++            uint64_t hz = 0;
++            if (!StoredFrequencyToHz(val, hz))
+             {
+                 continue;
+             }
+-            // (One under 50 Hz would be shown as no frequency at all,
+-            // "0.0000" or "0.0", which nothing could select to remove. A
+-            // list entry that isn't a frequency is saved as 0, and this is
+-            // where it's dropped again.)
+-            uint64_t freq = mhz * 1000000 + hz;
+-            if (freq < 50)
++
++            if (hz < 50)
+             {
+                 continue;
+             }
+-            freqs.push_back(freq);
++
++            freqs.push_back(hz);
+         }
+ 
+         // Shown in ascending order, whatever order an older config has them in.
+@@ -229,10 +204,18 @@ wxString ReportingConfiguration::DefaultSavedFiltersFolder()
+ void ReportingConfiguration::load(wxConfigBase* config)
+ {
+     // Migration: Save old parameters so that they can be copied over to the new locations.
+-    auto oldPskEnable = config->ReadBool(wxT("/PSKReporter/Enable"), false); 
+-    auto oldPskCallsign = config->Read(wxT("/PSKReporter/Callsign"), wxT(""));
+-    auto oldGridSquare = config->Read(wxT("/PSKReporter/GridSquare"), wxT(""));
+-    auto oldFreqStr = config->Read(wxT("/PSKReporter/FrequencyHzStr"), wxT("0"));
++    // (Read as saved, like every string load_() reads: nothing here is meant
++    // to name an environment variable.)
++    auto oldPskEnable = config->ReadBool(wxT("/PSKReporter/Enable"), false);
++    wxString oldPskCallsign;
++    wxString oldGridSquare;
++    wxString oldFreqStr;
++    {
++        DisableEnvVarExpansion disableExpansion(config);
++        oldPskCallsign = config->Read(wxT("/PSKReporter/Callsign"), wxT(""));
++        oldGridSquare = config->Read(wxT("/PSKReporter/GridSquare"), wxT(""));
++        oldFreqStr = config->Read(wxT("/PSKReporter/FrequencyHzStr"), wxT("0"));
++    }
+     reportingEnabled.setDefaultVal(oldPskEnable);
+     reportingCallsign.setDefaultVal(oldPskCallsign);
+     reportingGridSquare.setDefaultVal(oldGridSquare);
+@@ -286,6 +269,55 @@ void ReportingConfiguration::load(wxConfigBase* config)
+     // we get the values formatted as kHz (if so configured).
+     load_(config, reportingFrequencyAsKhz);
+     
++    // Migration: older versions kept the list as /Reporting/FrequencyList,
++    // where every frequency below 10 MHz (other than 60 m) was read off an
++    // LSB dial. The same passband is 3 kHz lower on USB, so the whole list is
++    // copied over moved (see ShiftedFrequency()) and becomes the default for
++    // the new name: anything already saved under that name wins (as with the
++    // equalizer keys), so nothing is moved twice, and the old entry is left in
++    // the file unread.
++    //
++    // The old name being there at all is what says an older version wrote the
++    // configuration -- it saves the list on every save -- so its reporting
++    // frequency, usually picked from that list, moves too (at the end of
++    // load()), once. A configuration without it is new or hand-written and
++    // keeps what it gives. Where FreeDV is told to leave the radio on its own
++    // frequency (hamlibSaveRestoreFrequency off), that frequency is the
++    // radio's from the moment it connects, moved or not.
++    bool const hadLegacyList = config->HasEntry(wxT("/Reporting/FrequencyList"));
++    bool const firstLoadSinceShift =
++        hadLegacyList && !config->HasEntry(reportingFrequencyList.getElementName());
++    if (hadLegacyList)
++    {
++        // Read as saved: an entry is never meant to name an environment variable.
++        DisableEnvVarExpansion disableExpansion(config);
++        std::vector<wxString> shifted;
++        std::vector<uint64_t> shiftedHz;
++        for (auto val : generateStrArrayFromString_(config->Read(wxT("/Reporting/FrequencyList"), wxT(""))))
++        {
++            // Parsed as stored (US format), not in the user's locale.
++            uint64_t hz = 0;
++            if (StoredFrequencyToHz(val, hz))
++            {
++                uint64_t const newHz = ShiftedFrequency(hz);
++                // The list keeps one entry per frequency: everything moves by
++                // the same amount, and a frequency the old list already had
++                // twice is listed once too.
++                if (std::find(shiftedHz.begin(), shiftedHz.end(), newHz) != shiftedHz.end())
++                {
++                    continue;
++                }
++                shiftedHz.push_back(newHz);
++                if (newHz != hz)
++                {
++                    val = wxString::Format("%" PRIu64 ".%06" PRIu64, newHz / 1000000, newHz % 1000000);
++                }
++            }
++            shifted.push_back(val);
++        }
++        reportingFrequencyList.setDefaultVal(shifted);
++    }
++
+     load_(config, reportingFrequencyList);
+     
+     load_(config, manualFrequencyReporting);
+@@ -321,9 +353,20 @@ void ReportingConfiguration::load(wxConfigBase* config)
+         freedvReporterSavedFiltersFolder.setWithoutProcessing(DefaultSavedFiltersFolder());
+     }
+ 
+-    // Special load handling for reporting below.
+-    wxString freqStr = config->Read(reportingFrequency.getElementName(), oldFreqStr);
+-    reportingFrequency.setWithoutProcessing(atoll(freqStr.ToUTF8()));
++    // Special load handling for reporting below. (Read as saved, like the
++    // other strings here.)
++    wxString freqStr;
++    {
++        DisableEnvVarExpansion disableExpansion(config);
++        freqStr = config->Read(reportingFrequency.getElementName(), oldFreqStr);
++    }
++    uint64_t freq = atoll(freqStr.ToUTF8());
++    if (firstLoadSinceShift)
++    {
++        // Moved along with the list it was probably picked from, once.
++        freq = ShiftedFrequency(freq);
++    }
++    reportingFrequency.setWithoutProcessing(freq);
+ }
+ 
+ void ReportingConfiguration::save(wxConfigBase* config)
+@@ -396,6 +439,53 @@ void ReportingConfiguration::save(wxConfigBase* config)
+     config->Write(reportingFrequency.getElementName(), tempFreqStr);
+ }
+ 
++bool ReportingConfiguration::StoredFrequencyToHz(wxString const& text, uint64_t& hz)
++{
++    wxStringTokenizer tok(text, ".");
++    wxString wholeNumber = tok.GetNextToken();
++    wxString fraction = "0";
++    if (tok.HasMoreTokens())
++    {
++        fraction = tok.GetNextToken();
++    }
++
++    if (fraction.Length() < 6)
++    {
++        fraction += wxString('0', 6 - fraction.Length());
++    }
++
++    // Only what FreeDV writes is taken: digits on each side. Anything
++    // else written into the file (a sign, a word, a number too big
++    // to be a frequency) is rejected rather than turned into one, and
++    // digits past the sixth after the point (below 1 Hz) are ignored.
++    unsigned long long mhz = 0;
++    unsigned long long fractionHz = 0;
++    fraction.Truncate(6);
++    if (!wholeNumber.IsNumber() || !fraction.IsNumber() ||
++        wholeNumber.StartsWith("-") || fraction.StartsWith("-") ||
++        !wholeNumber.ToULongLong(&mhz) || !fraction.ToULongLong(&fractionHz) ||
++        mhz > MAX_FREQUENCY_HZ / 1000000)
++    {
++        return false;
++    }
++    hz = mhz * 1000000 + fractionHz;
++    return true;
++}
++
++uint64_t ReportingConfiguration::ShiftedFrequency(uint64_t hz)
++{
++    // Below 10 MHz, other than 60 m, what an older version had was an LSB dial
++    // frequency and the same passband on USB is 3 kHz lower (as the analog
++    // switch in ongui.cpp does). The 60 m limits are the ones
++    // GetModeForFrequency() uses.
++    constexpr uint64_t SHIFT_HZ = 3000;
++    if (hz > SHIFT_HZ && hz < 10000000 && (hz < 5250000 || hz > 5450000))
++    {
++        return hz - SHIFT_HZ;
++    }
++    return hz;
++}
++
+ uint64_t ReportingConfiguration::DisplayedFrequencyToHz(wxString const& text, bool asKhz)
+ {
+     double value = 0;
+diff --git a/src/config/ReportingConfiguration.h b/src/config/ReportingConfiguration.h
+index 6b2321585..cf6aeb7f5 100644
+--- a/src/config/ReportingConfiguration.h
++++ b/src/config/ReportingConfiguration.h
+@@ -93,6 +93,10 @@ public:
+ 
+     ConfigurationDataElement<bool> useUTCForReporting;
+     
++    // Older versions kept this as /Reporting/FrequencyList, whose frequencies
++    // below 10 MHz (other than 60 m) were LSB dial readings and are now 3 kHz
++    // lower; load() copies one of those over, moved, when nothing is saved
++    // here yet.
+     ConfigurationDataElement<std::vector<wxString> > reportingFrequencyList;
+ 
+     ConfigurationDataElement<wxString> freedvReporterTxRowBackgroundColor;
+@@ -129,6 +133,16 @@ public:
+     // becomes a frequency, rather than having a made-up one cast out of it.
+     static uint64_t DisplayedFrequencyToHz(wxString const& text, bool asKhz);
+ 
++    // The frequency, in Hz, that a frequency list entry gives as stored in
++    // the configuration -- always MHz in US format ("7.177000"), whatever the
++    // user's locale -- or false if it isn't one.
++    static bool StoredFrequencyToHz(wxString const& text, uint64_t& hz);
++
++    // Where an older version's frequency now is: below 10 MHz, other than
++    // 60 m, it was read off an LSB dial and the same passband is 3 kHz lower
++    // on USB. hz itself where it doesn't move.
++    static uint64_t ShiftedFrequency(uint64_t hz);
++
+     // Text typed as a frequency (as for DisplayedFrequencyToHz), written as
+     // the predefined frequency list holds it: to the nearest 100 Hz, which is
+     // what it shows (four decimals in MHz, one in kHz). Empty if it isn't a
+diff --git a/src/config/RigControlConfiguration.cpp b/src/config/RigControlConfiguration.cpp
+index 0274b532c..7eb63a27d 100644
+--- a/src/config/RigControlConfiguration.cpp
++++ b/src/config/RigControlConfiguration.cpp
+@@ -33,6 +33,7 @@ RigControlConfiguration::RigControlConfiguration()
+     , hamlibSerialRate("/Hamlib/SerialRate", 0, ConfigChange::RECONNECTS_RADIO)
+     , hamlibSerialPort("/Hamlib/SerialPort", "", ConfigChange::RECONNECTS_RADIO)
+     , hamlibPttSerialPort("/Hamlib/PttSerialPort", "", ConfigChange::RECONNECTS_RADIO)
++    , hamlibSerialHandshake("/Hamlib/SerialHandshake", "Default", ConfigChange::RECONNECTS_RADIO)
+     , hamlibForceRTSOn("/Hamlib/ForceRTSOn", false, ConfigChange::RECONNECTS_RADIO)
+     , hamlibForceDTROn("/Hamlib/ForceDTROn", false, ConfigChange::RECONNECTS_RADIO)
+         
+@@ -84,6 +85,7 @@ void RigControlConfiguration::load(wxConfigBase* config)
+     auto tmp = hamlibSerialPort.getWithoutProcessing();
+     hamlibPttSerialPort.setDefaultVal(tmp);
+     load_(config, hamlibPttSerialPort);
++    load_(config, hamlibSerialHandshake);
+     load_(config, hamlibForceRTSOn);
+     load_(config, hamlibForceDTROn);
+ 
+@@ -122,6 +124,7 @@ void RigControlConfiguration::save(wxConfigBase* config)
+     save_(config, hamlibSerialRate);
+     save_(config, hamlibSerialPort);
+     save_(config, hamlibPttSerialPort);
++    save_(config, hamlibSerialHandshake);
+     save_(config, hamlibForceRTSOn);
+     save_(config, hamlibForceDTROn);
+ 
+diff --git a/src/config/RigControlConfiguration.h b/src/config/RigControlConfiguration.h
+index fa73fba9e..568da54a6 100644
+--- a/src/config/RigControlConfiguration.h
++++ b/src/config/RigControlConfiguration.h
+@@ -42,6 +42,8 @@ public:
+     ConfigurationDataElement<unsigned int> hamlibSerialRate;
+     ConfigurationDataElement<wxString> hamlibSerialPort;
+     ConfigurationDataElement<wxString> hamlibPttSerialPort;
++    // Hamlib's "serial_handshake": "Default" leaves the radio's own choice alone.
++    ConfigurationDataElement<wxString> hamlibSerialHandshake;
+     ConfigurationDataElement<bool> hamlibForceRTSOn;
+     ConfigurationDataElement<bool> hamlibForceDTROn;
+     
+diff --git a/src/config/WxWidgetsConfigStore.cpp b/src/config/WxWidgetsConfigStore.cpp
+index c0ba46df0..bdc05bc64 100644
+--- a/src/config/WxWidgetsConfigStore.cpp
++++ b/src/config/WxWidgetsConfigStore.cpp
+@@ -95,29 +95,6 @@ void WxWidgetsConfigStore::copyFrom(WxWidgetsConfigStore& other)
+     }
+ }
+ 
+-// wxWidgets by default expands anything that looks like an environment variable
+-// (e.g. $HOME) when reading strings. Settings should instead come back exactly as 
+-// they were saved, so this turns that off while a string is being read.
+-class DisableEnvVarExpansion
+-{
+-public:
+-    explicit DisableEnvVarExpansion(wxConfigBase* config)
+-        : config_(config)
+-        , wasExpanding_(config->IsExpandingEnvVars())
+-    {
+-        config_->SetExpandEnvVars(false);
+-    }
+-
+-    ~DisableEnvVarExpansion()
+-    {
+-        config_->SetExpandEnvVars(wasExpanding_);
+-    }
+-
+-private:
+-    wxConfigBase* config_;
+-    bool wasExpanding_;
+-};
+-
+ template<>
+ void WxWidgetsConfigStore::load_<wxString>(wxConfigBase* config, ConfigurationDataElement<wxString>& configElement)
+ {
+diff --git a/src/config/WxWidgetsConfigStore.h b/src/config/WxWidgetsConfigStore.h
+index f16650817..b8c1b74c3 100644
+--- a/src/config/WxWidgetsConfigStore.h
++++ b/src/config/WxWidgetsConfigStore.h
+@@ -53,6 +53,29 @@ public:
+     void copyFrom(WxWidgetsConfigStore& other);
+     
+ protected:
++    // wxWidgets by default expands anything that looks like an environment variable
++    // (e.g. $HOME) when reading strings. Settings should instead come back exactly as
++    // they were saved, so this turns that off while a string is being read.
++    class DisableEnvVarExpansion
++    {
++    public:
++        explicit DisableEnvVarExpansion(wxConfigBase* config)
++            : config_(config)
++            , wasExpanding_(config->IsExpandingEnvVars())
++        {
++            config_->SetExpandEnvVars(false);
++        }
++
++        ~DisableEnvVarExpansion()
++        {
++            config_->SetExpandEnvVars(wasExpanding_);
++        }
++
++    private:
++        wxConfigBase* config_;
++        bool wasExpanding_;
++    };
++
+     template<typename UnderlyingDataType>
+     void load_(wxConfigBase* config, ConfigurationDataElement<UnderlyingDataType>& configElement);
+     
+diff --git a/src/config/test/ConfigMigrationTest.cpp b/src/config/test/ConfigMigrationTest.cpp
+index 52154ac09..7366ebcb7 100644
+--- a/src/config/test/ConfigMigrationTest.cpp
++++ b/src/config/test/ConfigMigrationTest.cpp
+@@ -1,6 +1,8 @@
+ #include <wx/init.h>
++#include <wx/intl.h>
+ #include <wx/stdpaths.h>
+ #include <wx/dir.h>
++#include <wx/utils.h>
+ 
+ #include <cstdlib>
+ 
+@@ -347,12 +349,12 @@ bool frequencyListLoadsInConfiguredUnits()
+ {
+     // The units have to be known before the list can be presented. The list
+     // is also shown in ascending order, whatever order the config has it in.
+-    auto config = makeTestConfig("[Reporting]\nFrequencyAsKHz=1\nFrequencyList=14.236000,7.177000\n");
++    auto config = makeTestConfig("[Reporting]\nFrequencyListShifted3kHz=14.236000,7.177000\nFrequencyAsKHz=1\n");
+     ReportingConfiguration reporting;
+     reporting.load(config.get());
+     if (!check("list in kHz", reporting.reportingFrequencyList.get(), StringList { "7177.0", "14236.0" })) return false;
+ 
+-    config = makeTestConfig("[Reporting]\nFrequencyAsKHz=0\nFrequencyList=14.236000,7.177000\n");
++    config = makeTestConfig("[Reporting]\nFrequencyListShifted3kHz=14.236000,7.177000\nFrequencyAsKHz=0\n");
+     ReportingConfiguration reportingInMhz;
+     reportingInMhz.load(config.get());
+     return check("list in MHz", reportingInMhz.reportingFrequencyList.get(), StringList { "7.1770", "14.2360" });
+@@ -375,7 +377,7 @@ bool frequencyListSurvivesRestart()
+         reporting.save(config.get());
+ 
+         // Always stored as MHz regardless of what's displayed.
+-        if (!check("stored list", config->Read("/Reporting/FrequencyList", ""), "14.236000,2.002000,7.177500")) return false;
++        if (!check("stored list", config->Read("/Reporting/FrequencyListShifted3kHz", ""), "14.236000,2.002000,7.177500")) return false;
+ 
+         // Comes back sorted in ascending order.
+         StringList sortedList =
+@@ -390,6 +392,156 @@ bool frequencyListSurvivesRestart()
+     return true;
+ }
+ 
++// What an older version's list becomes: every frequency below 10 MHz, other
++// than 60 m, was read off an LSB dial and moves down 3 kHz. The frequencies
++// the user added -- 1.997, 3.950 and 7.200 here -- move with the defaults,
++// as they were chosen the same way; everything else stays as it is.
++static const char* LEGACY_LIST =
++    "1.870000,1.997000,3.803000,3.950000,5.403500,7.177000,7.200000,14.236000,10489.640000,0.001000,abc";
++static const char* SHIFTED_LIST =
++    "1.867000,1.994000,3.800000,3.947000,5.403500,7.174000,7.197000,14.236000,10489.640000,0.001000,abc";
++
++bool frequencyListShiftsDown3kHzOnce()
++{
++    auto config = makeTestConfig(wxString("[Reporting]\nFrequencyList=") + LEGACY_LIST + "\n");
++    ReportingConfiguration reporting;
++    reporting.load(config.get());
++
++    StringList shifted { "0.0010", "1.8670", "1.9940", "3.8000", "3.9470", "5.4035", "7.1740", "7.1970",
++                         "14.2360", "10489.6400" };
++    if (!check("list", reporting.reportingFrequencyList.get(), shifted)) return false;
++
++    // Saved under the new name, and the old entry, which is left as it was,
++    // isn't read again once there's anything under the new one.
++    reporting.save(config.get());
++    if (!check("saved list", config->Read("/Reporting/FrequencyListShifted3kHz", ""), SHIFTED_LIST)) return false;
++    if (!check("old list left alone", config->Read("/Reporting/FrequencyList", ""), LEGACY_LIST)) return false;
++
++    auto reloaded = reload(*config);
++    ReportingConfiguration afterRestart;
++    afterRestart.load(reloaded.get());
++    return check("list after restart", afterRestart.reportingFrequencyList.get(), shifted);
++}
++
++// Every entry moves by the same amount. The list keeps one of them.
++bool frequencyListShiftKeepsOneOfTwoOnTheSameFrequency()
++{
++    auto config = makeTestConfig("[Reporting]\nFrequencyList=7.177000,7.178000,7.181000\n");
++    ReportingConfiguration reporting;
++    reporting.load(config.get());
++    if (!check("list", reporting.reportingFrequencyList.get(), StringList { "7.1740", "7.1750", "7.1780" })) return false;
++
++    reporting.save(config.get());
++    return check("saved list", config->Read("/Reporting/FrequencyListShifted3kHz", ""), "7.174000,7.175000,7.178000");
++}
++
++// A list the user emptied stays empty rather than picking up the new defaults:
++// the old entry is there, only empty.
++bool emptyLegacyFrequencyListStaysEmpty()
++{
++    auto config = makeTestConfig("[Reporting]\nFrequencyList=\n");
++    ReportingConfiguration reporting;
++    reporting.load(config.get());
++    return check("list", reporting.reportingFrequencyList.get(), StringList {});
++}
++
++// The old list is read as it was saved: an entry that looks like an
++// environment variable isn't expanded into whatever it names, so what the new
++// name is given is what the old one held.
++bool legacyFrequencyListIsNotEnvExpanded()
++{
++    wxSetEnv("FREEDVTEST_FREQ_LIST_VAR", "expanded");
++    auto config = makeTestConfig("[Reporting]\nFrequencyList=1.870000,$FREEDVTEST_FREQ_LIST_VAR\n");
++    ReportingConfiguration reporting;
++    reporting.load(config.get());
++    bool const ok = check("list to migrate", reporting.reportingFrequencyList.getDefaultVal(),
++                          StringList { "1.867000", "$FREEDVTEST_FREQ_LIST_VAR" });
++    wxUnsetEnv("FREEDVTEST_FREQ_LIST_VAR");
++    return ok;
++}
++
++// Likewise the old PSK Reporter settings copied over to the new names.
++bool legacyPskReporterSettingsAreNotEnvExpanded()
++{
++    wxSetEnv("FREEDVTEST_PSK_VAR", "expanded");
++    auto config = makeTestConfig(
++        "[PSKReporter]\nEnable=1\nCallsign=$FREEDVTEST_PSK_VAR\nGridSquare=$FREEDVTEST_PSK_VAR\nFrequencyHzStr=14236000\n");
++    ReportingConfiguration reporting;
++    reporting.load(config.get());
++    bool const ok = check("callsign", reporting.reportingCallsign.get(), wxString("$FREEDVTEST_PSK_VAR")) &&
++                    check("grid square", reporting.reportingGridSquare.get(), wxString("$FREEDVTEST_PSK_VAR"));
++    wxUnsetEnv("FREEDVTEST_PSK_VAR");
++    return ok;
++}
++
++// And the reporting frequency: one that names an environment variable isn't
++// whatever that variable holds.
++bool reportingFrequencyIsNotEnvExpanded()
++{
++    wxSetEnv("FREEDVTEST_FREQ_VAR", "14236000");
++    auto config = makeTestConfig("[Reporting]\nFrequency=$FREEDVTEST_FREQ_VAR\n");
++    ReportingConfiguration reporting;
++    reporting.load(config.get());
++    bool const ok = check("frequency", reporting.reportingFrequency.get(), (uint64_t)0);
++    wxUnsetEnv("FREEDVTEST_FREQ_VAR");
++    return ok;
++}
++
++// The stored list is always US format ("7.177000"), whatever the user's
++// locale. In German, where '.' groups thousands, reading it in the locale
++// gives 7,177,000 MHz -- not a frequency -- and the list used to be copied
++// over unshifted.
++bool frequencyListShiftIgnoresLocale()
++{
++    wxLocale german;
++    if (!german.Init(wxLANGUAGE_GERMAN, wxLOCALE_DONT_LOAD_DEFAULT))
++    {
++        std::cout << "(German locale not available here; skipped) ";
++        return true;
++    }
++
++    auto config = makeTestConfig(wxString("[Reporting]\nFrequencyList=") + LEGACY_LIST + "\n");
++    ReportingConfiguration reporting;
++    reporting.load(config.get());
++    reporting.save(config.get());
++    return check("saved list", config->Read("/Reporting/FrequencyListShifted3kHz", ""), SHIFTED_LIST);
++}
++
++// The reporting frequency moves with the list it was picked from -- the ones
++// the user added themselves too -- but only the first time a configuration
++// from an older version is loaded: after that, 7.177 is a frequency they chose.
++bool reportingFrequencyShiftsWithListOnce()
++{
++    auto config = makeTestConfig(wxString("[Reporting]\nFrequency=7177000\nFrequencyList=") + LEGACY_LIST + "\n");
++    ReportingConfiguration reporting;
++    reporting.load(config.get());
++    if (!check("moved", reporting.reportingFrequency.get(), (uint64_t)7174000)) return false;
++
++    // Once saved, the list is under its new name, and a frequency set back to
++    // an old default stays there.
++    reporting.reportingFrequency = (uint64_t)7177000;
++    reporting.save(config.get());
++    auto reloaded = reload(*config);
++    ReportingConfiguration afterRestart;
++    afterRestart.load(reloaded.get());
++    if (!check("not moved again", afterRestart.reportingFrequency.get(), (uint64_t)7177000)) return false;
++
++    // A frequency that wasn't one of the defaults moves too: a nightly sked
++    // on 1987 kHz is on 1984 kHz now, and staying would put listeners 3 kHz up
++    // the band from it.
++    config = makeTestConfig(wxString("[Reporting]\nFrequency=1987000\nFrequencyList=") + LEGACY_LIST + "\n");
++    ReportingConfiguration sked;
++    sked.load(config.get());
++    if (!check("user frequency moved", sked.reportingFrequency.get(), (uint64_t)1984000)) return false;
++
++    // 60 m doesn't move. (Nor does any frequency in a configuration without
++    // the old list: see reportingCurrentSettingsTakePrecedence.)
++    config = makeTestConfig(wxString("[Reporting]\nFrequency=5403500\nFrequencyList=") + LEGACY_LIST + "\n");
++    ReportingConfiguration on60m;
++    on60m.load(config.get());
++    return check("60 m not moved", on60m.reportingFrequency.get(), (uint64_t)5403500);
++}
++
+ bool hamlibPttPortDefaultsToSerialPort()
+ {
+     auto config = makeTestConfig("[Hamlib]\nSerialPort=/dev/ttyUSB0\n");
+@@ -612,6 +764,14 @@ int main()
+     executeTestCase("reportingFrequencySurvivesRestart", reportingFrequencySurvivesRestart);
+     executeTestCase("frequencyListLoadsInConfiguredUnits", frequencyListLoadsInConfiguredUnits);
+     executeTestCase("frequencyListSurvivesRestart", frequencyListSurvivesRestart);
++    executeTestCase("frequencyListShiftsDown3kHzOnce", frequencyListShiftsDown3kHzOnce);
++    executeTestCase("frequencyListShiftKeepsOneOfTwoOnTheSameFrequency", frequencyListShiftKeepsOneOfTwoOnTheSameFrequency);
++    executeTestCase("emptyLegacyFrequencyListStaysEmpty", emptyLegacyFrequencyListStaysEmpty);
++    executeTestCase("legacyFrequencyListIsNotEnvExpanded", legacyFrequencyListIsNotEnvExpanded);
++    executeTestCase("legacyPskReporterSettingsAreNotEnvExpanded", legacyPskReporterSettingsAreNotEnvExpanded);
++    executeTestCase("reportingFrequencyIsNotEnvExpanded", reportingFrequencyIsNotEnvExpanded);
++    executeTestCase("frequencyListShiftIgnoresLocale", frequencyListShiftIgnoresLocale);
++    executeTestCase("reportingFrequencyShiftsWithListOnce", reportingFrequencyShiftsWithListOnce);
+     executeTestCase("hamlibPttPortDefaultsToSerialPort", hamlibPttPortDefaultsToSerialPort);
+     executeTestCase("voiceKeyerFileMigratesFromFullPath", voiceKeyerFileMigratesFromFullPath);
+     executeTestCase("voiceKeyerFileWithoutExtensionMigrates", voiceKeyerFileWithoutExtensionMigrates);
+diff --git a/src/config/test/RigControlConfigurationTest.cpp b/src/config/test/RigControlConfigurationTest.cpp
+index a17655bc3..1afc75cf8 100644
+--- a/src/config/test/RigControlConfigurationTest.cpp
++++ b/src/config/test/RigControlConfigurationTest.cpp
+@@ -26,6 +26,7 @@ bool defaultsMatchApplication()
+     result &= check("hamlibSerialRate", rig.hamlibSerialRate.get(), 0u);
+     result &= check("hamlibSerialPort", rig.hamlibSerialPort.get(), "");
+     result &= check("hamlibPttSerialPort", rig.hamlibPttSerialPort.get(), "");
++    result &= check("hamlibSerialHandshake", rig.hamlibSerialHandshake.get(), "Default");
+     result &= check("hamlibForceRTSOn", rig.hamlibForceRTSOn.get(), false);
+     result &= check("hamlibForceDTROn", rig.hamlibForceDTROn.get(), false);
+     result &= check("useSerialPTT", rig.useSerialPTT.get(), false);
+@@ -63,6 +64,7 @@ bool roundTripPreservesValues()
+     rig.hamlibSerialRate = 9600;
+     rig.hamlibSerialPort = wxString::FromUTF8("/dev/ttyUSB0");
+     rig.hamlibPttSerialPort = wxString::FromUTF8("/dev/ttyUSB1");
++    rig.hamlibSerialHandshake = wxString::FromUTF8("XONXOFF");
+     rig.hamlibForceRTSOn = true;
+     rig.useSerialPTT = true;
+     rig.serialPTTPort = wxString::FromUTF8("/dev/ttyS0");
+@@ -94,6 +96,7 @@ bool roundTripPreservesValues()
+     result &= check("hamlibSerialRate", afterRestart.hamlibSerialRate.get(), 9600u);
+     result &= check("hamlibSerialPort", afterRestart.hamlibSerialPort.get(), "/dev/ttyUSB0");
+     result &= check("hamlibPttSerialPort", afterRestart.hamlibPttSerialPort.get(), "/dev/ttyUSB1");
++    result &= check("hamlibSerialHandshake", afterRestart.hamlibSerialHandshake.get(), "XONXOFF");
+     result &= check("hamlibForceRTSOn", afterRestart.hamlibForceRTSOn.get(), true);
+     result &= check("useSerialPTT", afterRestart.useSerialPTT.get(), true);
+     result &= check("serialPTTPort", afterRestart.serialPTTPort.get(), "/dev/ttyS0");
+diff --git a/src/freedv_interface.cpp b/src/freedv_interface.cpp
+index 7e55b690d..e34cd1b4f 100644
+--- a/src/freedv_interface.cpp
++++ b/src/freedv_interface.cpp
+@@ -61,12 +61,20 @@ FreeDVInterface::FreeDVInterface() :
+     radeTextPtr_(nullptr),
+     reliableTextFifo_(RELIABLE_TEXT_FIFO_SIZE + 1)
+ {
+-    // empty
++    // The RX statistics block belongs to the interface rather than to a
++    // session: the UI reads and writes it from handlers that can land after
++    // another thread has stopped the modem. Its FFT is opened with it, so the
++    // receive spectrum never meets a closed one between sessions.
++    modemStatsList_ = new MODEM_STATS[1]();
++    assert(modemStatsList_ != nullptr);
++    modem_stats_open(&modemStatsList_[0]);
+ }
+ 
+ FreeDVInterface::~FreeDVInterface()
+ {
+     if (isRunning()) stop();
++    modem_stats_close(&modemStatsList_[0]);
++    delete[] modemStatsList_;
+ }
+ 
+ void FreeDVInterface::OnRadeTextRx_(rade_text_t, const char* txt_ptr, int, void* state) 
+@@ -115,11 +123,20 @@ const char* FreeDVInterface::getReliableText()
+ 
+ void FreeDVInterface::start(int, bool usingReliableText, bool verbose)
+ {
++    // A callsign can be handed over on another thread while this one is
++    // turning the modem off (or on).
++    std::lock_guard<std::mutex> lock(modemLifetimeMutex_);
++
+     sync_.store(0, std::memory_order_release);
+ 
+-    modemStatsList_ = new MODEM_STATS[1];
+-    modem_stats_open(&modemStatsList_[0]);
+-    
++    // The statistics block is opened once, in the constructor, so clear what
++    // the last session left (its SNR, sync and the rest) rather than show it
++    // until this session's receive pipeline writes its own. The FFT stays
++    // open; the receive pipeline isn't running yet.
++    auto fftCfg = modemStatsList_[0].fft_cfg;
++    memset(&modemStatsList_[0], 0, sizeof(MODEM_STATS));
++    modemStatsList_[0].fft_cfg = fftCfg;
++
+     // Suppress const string warning.
+     // TBD - modelFile may be used by RADE in the future!
+     char modelFile[1];
+@@ -150,16 +167,12 @@ void FreeDVInterface::start(int, bool usingReliableText, bool verbose)
+ 
+ void FreeDVInterface::stop()
+ {
++    std::lock_guard<std::mutex> lock(modemLifetimeMutex_);
++
+     // Reachable twice on a shutdown race between a Stop click's
+     // "TurningOff" thread and OnExit() (both serialize on stoppingMutex;
+     // this function is also idempotent as a backstop so the second call
+     // is a no-op instead of closing handles that are already gone).
+-    if (modemStatsList_ != nullptr)
+-    {
+-        modem_stats_close(&modemStatsList_[0]);
+-        delete[] modemStatsList_;
+-        modemStatsList_ = nullptr;
+-    }
+     
+     if (radeTextPtr_ != nullptr)
+     {
+@@ -227,15 +240,25 @@ int FreeDVInterface::getTxSpeechSampleRate() const
+ 
+ int FreeDVInterface::getTxNumSpeechSamples() const
+ {
+-    return rade_n_features_in_out(rade_.load()) * RADE_SPEECH_FRAME_SAMPLES / RADE_SPEECH_NB_FEATURES;
++    // Asked from the UI while another thread may be stopping the modem, which
++    // releases rade_; there's no frame to size until it's back.
++    auto rade = rade_.load();
++    return rade == nullptr ? 0 : rade_n_features_in_out(rade) * RADE_SPEECH_FRAME_SAMPLES / RADE_SPEECH_NB_FEATURES;
+ }
+ 
+ int FreeDVInterface::getTxNNomModemSamples() const FREEDV_NONBLOCKING
+ {
++    // The transmit step's figure is the modem's own plus the silence that
++    // follows the end of over, so ask the modem: the transmit pipeline it
++    // would otherwise reach through radeTxStep_ is owned by the TX thread,
++    // which frees it when the session ends while this is called from others.
++    auto rade = rade_.load();
++    if (rade == nullptr) return 0;
++
+     // Verified that rade_api.c from librade has no unbounded operations
+     // as of 2025-10-03.
+     FREEDV_BEGIN_VERIFIED_SAFE
+-    return std::max(rade_n_tx_out(rade_.load()), radeTxStep_ != nullptr ? radeTxStep_->eooLengthInSamples() : rade_n_tx_eoo_out(rade_.load()));
++    return std::max(rade_n_tx_out(rade), RADETransmitStep::EooLengthInSamples(rade));
+     FREEDV_END_VERIFIED_SAFE
+ }
+ 
+@@ -246,12 +269,14 @@ int FreeDVInterface::getRxModemSampleRate() const
+ 
+ int FreeDVInterface::getRxNumModemSamples() const
+ {
+-    return rade_nin_max(rade_.load());
++    auto rade = rade_.load();
++    return rade == nullptr ? 0 : rade_nin_max(rade);
+ }
+ 
+ int FreeDVInterface::getRxNumSpeechSamples() const FREEDV_NONBLOCKING
+ {
+-    return rade_n_features_in_out(rade_.load()) * RADE_SPEECH_FRAME_SAMPLES / RADE_SPEECH_NB_FEATURES;
++    auto rade = rade_.load();
++    return rade == nullptr ? 0 : rade_n_features_in_out(rade) * RADE_SPEECH_FRAME_SAMPLES / RADE_SPEECH_NB_FEATURES;
+ }
+ 
+ int FreeDVInterface::getRxSpeechSampleRate() const FREEDV_NONBLOCKING
+@@ -261,6 +286,9 @@ int FreeDVInterface::getRxSpeechSampleRate() const FREEDV_NONBLOCKING
+ 
+ void FreeDVInterface::setReliableText(const char* callsign)
+ {
++    // stop() on another thread releases the handles used here.
++    std::lock_guard<std::mutex> lock(modemLifetimeMutex_);
++
+     auto rade = rade_.load();
+     if (rade != nullptr && radeTextPtr_ != nullptr)
+     {
+@@ -352,5 +380,10 @@ IPipelineStep* FreeDVInterface::createReceivePipeline(
+ 
+ void FreeDVInterface::restartTxVocoder() FREEDV_NONBLOCKING
+ { 
+-    radeTxStep_->restartVocoder(); 
++    // The step belongs to the TX thread's pipeline, which takes it with it
++    // when the session ends; there's nothing left to restart then.
++    if (radeTxStep_ != nullptr)
++    {
++        radeTxStep_->restartVocoder(); 
++    }
+ }
+diff --git a/src/freedv_interface.h b/src/freedv_interface.h
+index 734d106ef..20708f0b2 100644
+--- a/src/freedv_interface.h
++++ b/src/freedv_interface.h
+@@ -127,6 +127,13 @@ private:
+     
+     std::string receivedReliableText_;
+     std::mutex reliableTextMutex_;
++
++    // Held while the modem handles (rade_ / radeTextPtr_ / lpcnetEncState_)
++    // are created or released, so a callsign handed over on one thread can't
++    // be used with handles another thread is freeing. The real-time getters
++    // aren't covered (they mustn't block); they rely on stop() releasing
++    // rade_ before closing it.
++    std::mutex modemLifetimeMutex_;
+   
+     // Atomic because isRunning() is read from the UI (e.g. the reporter
+     // dialog's queued actions) while start()/stop() run on the
+diff --git a/src/gui/dialogs/dlg_options.cpp b/src/gui/dialogs/dlg_options.cpp
+index 4f06bc884..769638f7d 100644
+--- a/src/gui/dialogs/dlg_options.cpp
++++ b/src/gui/dialogs/dlg_options.cpp
+@@ -207,7 +207,7 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
+     // Hamlib settings
+     wxStaticBox* hamlibBox = new wxStaticBox(m_radioTab, wxID_ANY, _("Hamlib Settings"));
+     wxStaticBoxSizer* sizerHamlib = new wxStaticBoxSizer(hamlibBox, wxHORIZONTAL);
+-    wxGridSizer* gridSizerhl = new wxGridSizer(8, 2, 0, 0);
++    wxGridSizer* gridSizerhl = new wxGridSizer(9, 2, 0, 0);
+     sizerHamlib->Add(gridSizerhl, 1, static_cast<int>(wxEXPAND)|wxALIGN_LEFT, 5);
+ 
+     m_ckUseHamlibPTT = new wxCheckBox(hamlibBox, wxID_ANY, _("Enable CAT control via Hamlib"), wxDefaultPosition, wxSize(-1, -1), 0);
+@@ -245,6 +245,17 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
+     m_cbSerialRate = new wxComboBox(hamlibBox, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(140, -1), 0, NULL, wxCB_DROPDOWN);
+     gridSizerhl->Add(m_cbSerialRate, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL), 0);
+ 
++    gridSizerhl->Add(new wxStaticText(hamlibBox, wxID_ANY, _("Serial Handshake:"), wxDefaultPosition, wxDefaultSize, 0),
++                      0, static_cast<int>(wxALIGN_CENTER_VERTICAL) | wxALIGN_RIGHT, 20);
++    m_cbSerialHandshake = new wxComboBox(hamlibBox, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(140, -1), 0, NULL, wxCB_DROPDOWN | wxCB_READONLY);
++    m_cbSerialHandshake->SetToolTip(_("Flow control on the Hamlib serial port; choose None for radios whose USB interface has no RTS/CTS lines"));
++    // In the order of HamlibRigController::SERIAL_HANDSHAKE_VALUES.
++    m_cbSerialHandshake->Append(_("Default"));
++    m_cbSerialHandshake->Append(_("None"));
++    m_cbSerialHandshake->Append(_("Hardware"));
++    m_cbSerialHandshake->Append(wxT("XONXOFF"));
++    gridSizerhl->Add(m_cbSerialHandshake, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL), 0);
++
+     gridSizerhl->Add(new wxStaticText(hamlibBox, wxID_ANY, _("PTT uses:"), wxDefaultPosition, wxDefaultSize, 0),
+                       0, static_cast<int>(wxALIGN_CENTER_VERTICAL) | wxALIGN_RIGHT, 20);
+     m_cbPttMethod = new wxComboBox(hamlibBox, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, 0, NULL, wxCB_DROPDOWN | wxCB_READONLY);
+@@ -1213,6 +1224,7 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
+     m_cbSerialPort->SetName("settings.cbSerialPort");
+     m_cbPttSerialPort->SetName("settings.cbPttSerialPort");
+     m_cbSerialRate->SetName("settings.cbSerialRate");
++    m_cbSerialHandshake->SetName("settings.cbSerialHandshake");
+     m_tcIcomCIVHex->SetName("settings.tcIcomCIVHex");
+     m_cbPttMethod->SetName("settings.cbPttMethod");
+     m_ckForceRTSOn->SetName("settings.ckForceRTSOn");
+@@ -1459,6 +1471,10 @@ OptionsDlg::~OptionsDlg()
+     m_btnRefreshRxAudio->Disconnect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnRefreshAudioDevices), NULL, this);
+     m_btnRefreshTxAudio->Disconnect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnRefreshAudioDevices), NULL, this);
+ 
++    // A Test PTT still running would otherwise wait for a dialog that isn't
++    // there to tell it it's over, holding the radio while it does.
++    endTestPtt_();
++
+     if (m_audioPlotThread != nullptr)
+     {
+         m_audioPlotThread->join();
+@@ -1467,6 +1483,29 @@ OptionsDlg::~OptionsDlg()
+     }
+ }
+ 
++// Ends a Test PTT and waits for its thread to hand the radio off. Its
++// controller can live on after that (see OnTestPTT()), so the gate is closed
++// first: wxWidgets drops what this dialog had queued, and the gate stops
++// anything new being queued for it.
++void OptionsDlg::endTestPtt_()
++{
++    // First, so that nothing a controller still running does from here on
++    // (an error from a slow connect, say) reaches this dialog.
++    m_testPttGate->close();
++
++    if (m_testPttFinished == nullptr) return;
++
++    {
++        std::lock_guard<std::mutex> lk(*m_testPttMtx);
++        *m_testPttFinished = true;
++    }
++    m_testPttCv->notify_all();
++
++    if (m_testPttThread.joinable()) m_testPttThread.join();
++
++    m_testPttFinished = nullptr;
++}
++
+ 
+ //-------------------------------------------------------------------------
+ // ExchangeData()
+@@ -1512,6 +1551,10 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
+         }
+ 
+         m_tcIcomCIVHex->SetValue(wxString::Format(wxT("%02X"), editedConfig_.rigControlConfiguration.hamlibIcomCIVAddress.get()));
++        // Anything the list doesn't offer (a hand-edited config, say) falls
++        // back to "Default".
++        m_cbSerialHandshake->SetSelection(HamlibRigController::SerialHandshakeIndex(
++            std::string(editedConfig_.rigControlConfiguration.hamlibSerialHandshake.get().ToUTF8())));
+         m_cbPttMethod->SetSelection((int)editedConfig_.rigControlConfiguration.hamlibPTTType);
+         m_ckForceRTSOn->SetValue(editedConfig_.rigControlConfiguration.hamlibForceRTSOn);
+         m_ckForceDTROn->SetValue(editedConfig_.rigControlConfiguration.hamlibForceDTROn);
+@@ -1998,6 +2041,8 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
+             }
+         }
+ 
++        editedConfig_.rigControlConfiguration.hamlibSerialHandshake = wxString::FromUTF8(
++            HamlibRigController::SerialHandshakeValue(m_cbSerialHandshake->GetSelection()).c_str());
+         editedConfig_.rigControlConfiguration.hamlibPTTType = m_cbPttMethod->GetSelection();
+         editedConfig_.rigControlConfiguration.hamlibForceRTSOn = m_ckForceRTSOn->GetValue();
+         editedConfig_.rigControlConfiguration.hamlibForceDTROn = m_ckForceDTROn->GetValue();
+@@ -2768,6 +2813,7 @@ void OptionsDlg::updateRadioControlState()
+     m_cbRigName->Enable(!isTesting_ && m_ckUseHamlibPTT->GetValue());
+     m_cbSerialPort->Enable(!isTesting_ && m_ckUseHamlibPTT->GetValue());
+     m_cbSerialRate->Enable(!isTesting_ && m_ckUseHamlibPTT->GetValue());
++    m_cbSerialHandshake->Enable(!isTesting_ && m_ckUseHamlibPTT->GetValue());
+     m_tcIcomCIVHex->Enable(!isTesting_ && m_ckUseHamlibPTT->GetValue());
+     m_cbPttMethod->Enable(!isTesting_ && m_ckUseHamlibPTT->GetValue());
+     m_cbPttSerialPort->Enable(!isTesting_ && m_ckUseHamlibPTT->GetValue());
+@@ -2853,13 +2899,23 @@ void OptionsDlg::OnHamlibPttMethodChanged(wxCommandEvent&)
+ 
+ void OptionsDlg::OnTestPTT(wxCommandEvent&)
+ {
+-    std::shared_ptr<std::mutex> mtx = std::make_shared<std::mutex>();
+-    std::shared_ptr<std::condition_variable> cv = std::make_shared<std::condition_variable>();
++    // The previous test's thread has run out by the time the button can be
++    // pressed again (its controller is gone, too: see releaseController
++    // below), but it still has to be collected before a new one starts.
++    if (m_testPttThread.joinable()) m_testPttThread.join();
++
++    m_testPttMtx = std::make_shared<std::mutex>();
++    m_testPttCv = std::make_shared<std::condition_variable>();
+ 
+     // Says the test is over. Kept track of, rather than only signalled: a
+     // port that can't be opened says so before the thread below has
+     // started waiting for it, and that thread would otherwise wait forever.
+-    std::shared_ptr<bool> finished = std::make_shared<bool>(false);
++    // Held by the dialog so that closing it can say the same thing.
++    m_testPttFinished = std::make_shared<bool>(false);
++
++    auto mtx = m_testPttMtx;
++    auto cv = m_testPttCv;
++    auto finished = m_testPttFinished;
+     auto finish = [mtx, cv, finished]() {
+         {
+             std::unique_lock<std::mutex> lk(*mtx);
+@@ -2868,6 +2924,22 @@ void OptionsDlg::OnTestPTT(wxCommandEvent&)
+         cv->notify_one();
+     };
+ 
++    // Lets go of a controller off to the side -- its destructor waits for
++    // the disconnection, which can be long against an unresponsive radio,
++    // and the test's thread is joined when the dialog closes -- and only
++    // then lets Test PTT be clicked again. (A new connection made while
++    // rigctld is closing the old one can be dropped by it, and a serial port
++    // still open can't be opened again.) The dialog may be gone by then.
++    auto gate = m_testPttGate;
++    auto releaseController = [this, gate](std::shared_ptr<IRigController> controller) {
++        std::thread([this, gate, controller = std::move(controller)]() mutable {
++            controller = nullptr;
++            gate->run([this]() {
++                CallAfter([this]() { isTesting_ = false; updateRadioControlState(); });
++            });
++        }).detach();
++    };
++
+     if (m_ckLeftChannelVoxTone->GetValue()) {
+         wxMessageBox(_("Testing of tone based PTT not supported; try PTT after pressing Start on main window"),
+                      _("Error"), wxOK | wxICON_ERROR, this);
+@@ -2906,15 +2978,18 @@ void OptionsDlg::OnTestPTT(wxCommandEvent&)
+                     (pttType == HamlibRigController::PTT_VIA_CAT) ? (const char*)port.mb_str(wxConvUTF8) : (const char*)pttPort.mb_str(wxConvUTF8),
+                     false, false,
+                     m_ckForceRTSOn->GetValue(),
+-                    m_ckForceDTROn->GetValue());
++                    m_ckForceDTROn->GetValue(),
++                    HamlibRigController::SerialHandshakeValue(m_cbSerialHandshake->GetSelection()));
+ 
+             hamlib->onRigError += [=, this](IRigController*, std::string const& error) {
+-                CallAfter([=, this]() {
+-                    // TRANSLATORS: %s is the error message returned by Hamlib.
+-                    wxMessageBox(wxString::Format(_("Couldn't connect to Radio with Hamlib (%s). Make sure the Hamlib serial Device, Rate, and Params match your radio"), error),
+-                        _("Error"), wxOK | wxICON_ERROR, this);
+-                    finish();
++                gate->run([&]() {
++                    CallAfter([=, this]() {
++                        // TRANSLATORS: %s is the error message returned by Hamlib.
++                        wxMessageBox(wxString::Format(_("Couldn't connect to Radio with Hamlib (%s). Make sure the Hamlib serial Device, Rate, and Params match your radio"), error),
++                            _("Error"), wxOK | wxICON_ERROR, this);
++                    });
+                 });
++                finish();
+             };
+             // These handlers are held by the controller itself, so they mustn't
+             // hold it back: that's a cycle, and the controller's own thread is
+@@ -2929,21 +3004,17 @@ void OptionsDlg::OnTestPTT(wxCommandEvent&)
+                 else        { finish(); }
+             };
+ 
+-            std::thread([=, this]() mutable {
++            m_testPttThread = std::thread([=]() mutable {
+                 hamlib->connect();
+                 {
+                     std::unique_lock<std::mutex> lk(*mtx);
+                     cv->wait(lk, [finished]() { return *finished; });
+                 }
+-                // Let go of the radio before Test PTT can be clicked again:
+-                // disconnect() only asks for it, and it's the controller's
+-                // destructor that waits until it's done. (A new connection
+-                // made while rigctld is closing the old one can be dropped
+-                // by it.)
++                // Let go of the radio: disconnect() only asks for it, and it's
++                // the controller's destructor that waits until it's done.
+                 hamlib->disconnect();
+-                hamlib.reset();
+-                CallAfter([this]() { isTesting_ = false; updateRadioControlState(); });
+-            }).detach();
++                releaseController(std::move(hamlib));
++            });
+         } else {
+             isTesting_ = false;
+             updateRadioControlState();
+@@ -2958,16 +3029,18 @@ void OptionsDlg::OnTestPTT(wxCommandEvent&)
+                     m_rbUseDTR->GetValue(), m_ckDTRPos->IsChecked());
+ 
+             serialPort->onRigError += [=, this](IRigController*, std::string const& error) {
+-                CallAfter([=, this]() {
+-                    // TRANSLATORS: The first %s is the serial port and the second is the error message returned by the operating system.
+-                    wxMessageBox(wxString::Format(_("Couldn't open serial port %s (%s). This is likely due to not having permission to access the chosen port."), ctrlport, error),
+-                        _("Error"), wxOK | wxICON_ERROR, this);
++                gate->run([&]() {
++                    CallAfter([=, this]() {
++                        // TRANSLATORS: The first %s is the serial port and the second is the error message returned by the operating system.
++                        wxMessageBox(wxString::Format(_("Couldn't open serial port %s (%s). This is likely due to not having permission to access the chosen port."), ctrlport, error),
++                            _("Error"), wxOK | wxICON_ERROR, this);
++                    });
+                 });
+                 finish();
+             };
+             serialPort->onRigConnected += [=](IRigController*) { finish(); };
+ 
+-            std::thread([=, this]() mutable {
++            m_testPttThread = std::thread([=]() mutable {
+                 serialPort->connect();
+                 {
+                     std::unique_lock<std::mutex> lk(*mtx);
+@@ -2979,12 +3052,10 @@ void OptionsDlg::OnTestPTT(wxCommandEvent&)
+                     serialPort->ptt(false);
+                     serialPort->disconnect();
+                 }
+-                // ptt() and disconnect() only queue the work: it's the
+-                // destructor that waits for it, so the port's lines are back
+-                // to normal and it's closed before Test PTT can be used again.
+-                serialPort.reset();
+-                CallAfter([this]() { isTesting_ = false; updateRadioControlState(); });
+-            }).detach();
++                // ptt() and disconnect() only queue the work; the controller's
++                // destructor waits for it.
++                releaseController(std::move(serialPort));
++            });
+         } else {
+             isTesting_ = false;
+             updateRadioControlState();
+@@ -2996,12 +3067,14 @@ void OptionsDlg::OnTestPTT(wxCommandEvent&)
+             std::make_shared<OmniRigController>(m_cbOmniRigRigId->GetCurrentSelection());
+ 
+         omniRig->onRigError += [=, this](IRigController*, std::string error) {
+-            CallAfter([=, this]() {
+-                // TRANSLATORS: %s is the error message returned by OmniRig.
+-                wxMessageBox(wxString::Format(_("Couldn't connect to Radio with OmniRig (%s). Make sure the rig ID and OmniRig configuration is correct."), error),
+-                    _("Error"), wxOK | wxICON_ERROR, this);
+-                finish();
++            gate->run([&]() {
++                CallAfter([=, this]() {
++                    // TRANSLATORS: %s is the error message returned by OmniRig.
++                    wxMessageBox(wxString::Format(_("Couldn't connect to Radio with OmniRig (%s). Make sure the rig ID and OmniRig configuration is correct."), error),
++                        _("Error"), wxOK | wxICON_ERROR, this);
++                });
+             });
++            finish();
+         };
+         // (As above: the handlers the controller holds mustn't hold it back.)
+         std::weak_ptr<OmniRigController> weakOmniRig = omniRig;
+@@ -3013,17 +3086,16 @@ void OptionsDlg::OnTestPTT(wxCommandEvent&)
+             else        { finish(); }
+         };
+ 
+-        std::thread([=, this]() mutable {
++        m_testPttThread = std::thread([=]() mutable {
+             omniRig->connect();
+             {
+                 std::unique_lock<std::mutex> lk(*mtx);
+                 cv->wait(lk, [finished]() { return *finished; });
+             }
+-            // (As above: let go of the radio before Test PTT can be used again.)
++            // (As above: let go of the radio.)
+             omniRig->disconnect();
+-            omniRig.reset();
+-            CallAfter([this]() { isTesting_ = false; updateRadioControlState(); });
+-        }).detach();
++            releaseController(std::move(omniRig));
++        });
+     }
+ #endif
+ }
+diff --git a/src/gui/dialogs/dlg_options.h b/src/gui/dialogs/dlg_options.h
+index 2ab694b73..92e2edfde 100644
+--- a/src/gui/dialogs/dlg_options.h
++++ b/src/gui/dialogs/dlg_options.h
+@@ -26,7 +26,11 @@
+ #include <wx/listctrl.h>
+ #include <map>
+ #include <vector>
++#include <condition_variable>
++#include <memory>
++#include <mutex>
+ #include <functional>
++#include "rig_control/CallbackGate.h"
+ #include <wx/propgrid/property.h>
+ #include <wx/propgrid/props.h>
+ 
+@@ -100,6 +104,7 @@ class OptionsDlg : public wxDialog
+         wxComboBox *m_cbSerialPort;
+         wxComboBox *m_cbPttSerialPort;
+         wxComboBox *m_cbSerialRate;
++        wxComboBox *m_cbSerialHandshake;
+         wxStaticText *m_stIcomCIVHex;
+         wxTextCtrl *m_tcIcomCIVHex;
+         wxComboBox *m_cbPttMethod;
+@@ -347,6 +352,20 @@ class OptionsDlg : public wxDialog
+          bool isTesting_;
+          std::thread* m_audioPlotThread;
+ 
++         // What a Test PTT's thread waits on. The dialog keeps hold of them so
++         // that closing it can end the wait and see the thread out, rather
++         // than leave it waiting for a dialog that's gone and holding the radio.
++         std::shared_ptr<std::mutex> m_testPttMtx;
++         std::shared_ptr<std::condition_variable> m_testPttCv;
++         std::shared_ptr<bool> m_testPttFinished;
++         std::thread m_testPttThread;
++         void endTestPtt_();
++
++         // What a Test PTT's handlers, and the thread that finally lets go of
++         // its controller, do to this dialog goes through here, and it's
++         // closed when the dialog goes away: the controller can outlive it.
++         std::shared_ptr<CallbackGate> m_testPttGate = std::make_shared<CallbackGate>();
++
+          // Internal (config) device names for each row of the audio device lists.
+          // The lists themselves show the user-friendly names.
+          std::map<wxListCtrl*, std::vector<wxString>> audioDeviceNames_;
+diff --git a/src/gui/dialogs/dlg_setup_wizard.cpp b/src/gui/dialogs/dlg_setup_wizard.cpp
+index 48d8176a1..54eb333ca 100644
+--- a/src/gui/dialogs/dlg_setup_wizard.cpp
++++ b/src/gui/dialogs/dlg_setup_wizard.cpp
+@@ -112,6 +112,7 @@ SetupWizard::SetupWizard(wxWindow* parent)
+     m_cbRigName->SetName("wizard.cbRigName");
+     m_cbSerialPort->SetName("wizard.cbSerialPort");
+     m_cbSerialRate->SetName("wizard.cbSerialRate");
++    m_cbSerialHandshake->SetName("wizard.cbSerialHandshake");
+     m_cbPttMethod->SetName("wizard.cbPttMethod");
+     m_cbPttSerialPort->SetName("wizard.cbPttSerialPort");
+     m_ckSerialPTT->SetName("wizard.ckSerialPTT");
+@@ -293,7 +294,7 @@ wxPanel* SetupWizard::makeRadioPage()
+     m_ckHamlib = new wxCheckBox(hamlibSB, wxID_ANY, _("Enable CAT control via Hamlib"));
+     hamlibBox->Add(m_ckHamlib, 0, static_cast<int>(wxALL), 4);
+ 
+-    wxFlexGridSizer* hGrid = new wxFlexGridSizer(5, 2, 6, 8);
++    wxFlexGridSizer* hGrid = new wxFlexGridSizer(6, 2, 6, 8);
+     hGrid->AddGrowableCol(1, 1);
+ 
+     m_stRigName = new wxStaticText(hamlibSB, wxID_ANY, _("Rig Model:"));
+@@ -323,6 +324,19 @@ wxPanel* SetupWizard::makeRadioPage()
+                                      wxCB_DROPDOWN);
+     hGrid->Add(m_cbSerialRate, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL));
+ 
++    m_stSerialHandshake = new wxStaticText(hamlibSB, wxID_ANY, _("Serial Handshake:"));
++    hGrid->Add(m_stSerialHandshake, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL) | wxALIGN_RIGHT);
++    m_cbSerialHandshake = new wxComboBox(hamlibSB, wxID_ANY, wxEmptyString,
++                                          wxDefaultPosition, wxSize(110, -1), 0, nullptr,
++                                          wxCB_DROPDOWN | wxCB_READONLY);
++    m_cbSerialHandshake->SetToolTip(_("Flow control on the Hamlib serial port; choose None for radios whose USB interface has no RTS/CTS lines"));
++    // In the order of HamlibRigController::SERIAL_HANDSHAKE_VALUES.
++    m_cbSerialHandshake->Append(_("Default"));
++    m_cbSerialHandshake->Append(_("None"));
++    m_cbSerialHandshake->Append(_("Hardware"));
++    m_cbSerialHandshake->Append(wxT("XONXOFF"));
++    hGrid->Add(m_cbSerialHandshake, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL));
++
+     m_stPttMethod = new wxStaticText(hamlibSB, wxID_ANY, _("PTT uses:"));
+     hGrid->Add(m_stPttMethod, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL) | wxALIGN_RIGHT);
+     m_cbPttMethod = new wxComboBox(hamlibSB, wxID_ANY, wxEmptyString,
+@@ -728,6 +742,9 @@ void SetupWizard::importSettings(const ImportSource& source)
+         : HamlibRigController::PORT_SERIAL;
+     wxString catPort;
+     long catRate = 0;
++    // WSJT-X's handshake_default, like FreeDV's Default, leaves Hamlib's
++    // own choice for the radio alone; it only uses the others on serial ports.
++    std::string handshake = HamlibRigController::SERIAL_HANDSHAKE_DEFAULT;
+     if (portType == HamlibRigController::PORT_NETWORK)
+     {
+         catPort = readQtIniString(ini, "CATNetworkPort");
+@@ -745,6 +762,12 @@ void SetupWizard::importSettings(const ImportSource& source)
+     {
+         catPort = readQtIniString(ini, "CATSerialPort");
+         catRate = ini.ReadLong("CATSerialRate", 0);
++
++        // An enum like PTTMethod, so it may be wrapped in @Variant() too.
++        wxString catHandshake = readQtIniString(ini, "CATHandshake");
++        if (catHandshake.Contains("handshake_none")) handshake = "None";
++        else if (catHandshake.Contains("handshake_hardware")) handshake = "Hardware";
++        else if (catHandshake.Contains("handshake_XonXoff")) handshake = "XONXOFF";
+     }
+ 
+     bool pttCat = pttMethod.Contains("PTT_method_CAT");
+@@ -773,6 +796,7 @@ void SetupWizard::importSettings(const ImportSource& source)
+             rate = wxString::Format("%ld", catRate);
+         }
+         m_cbSerialRate->SetValue(rate);
++        m_cbSerialHandshake->SetSelection(HamlibRigController::SerialHandshakeIndex(handshake));
+ 
+         HamlibRigController::PttType pttType = HamlibRigController::PTT_VIA_NONE;
+         // Rear/Data TX audio source means PTT has to key the data port so
+@@ -1078,6 +1102,9 @@ void SetupWizard::loadConfig()
+             m_cbSerialRate->SetValue(
+                 wxString::Format("%i", cfg.rigControlConfiguration.hamlibSerialRate.get()));
+     }
++    // Anything the list doesn't offer falls back to "Default".
++    m_cbSerialHandshake->SetSelection(HamlibRigController::SerialHandshakeIndex(
++        std::string(cfg.rigControlConfiguration.hamlibSerialHandshake.get().ToUTF8())));
+     m_cbPttMethod->SetSelection((int)cfg.rigControlConfiguration.hamlibPTTType);
+ 
+     // Serial PTT
+@@ -1173,6 +1200,8 @@ void SetupWizard::saveConfig()
+                 (rateStr.Strip(wxString::both).ToLong(&r) && r > 0) ? (unsigned int)r : 0;
+         }
+     }
++    cfg.rigControlConfiguration.hamlibSerialHandshake = wxString::FromUTF8(
++        HamlibRigController::SerialHandshakeValue(m_cbSerialHandshake->GetSelection()).c_str());
+     cfg.rigControlConfiguration.hamlibPTTType = m_cbPttMethod->GetCurrentSelection();
+ 
+     // Serial PTT
+@@ -1256,6 +1285,8 @@ void SetupWizard::updateRadioState()
+     m_cbSerialPort->Enable(hl);
+     m_stSerialRate->Enable(hl);
+     m_cbSerialRate->Enable(hl);
++    m_stSerialHandshake->Enable(hl);
++    m_cbSerialHandshake->Enable(hl);
+     m_stPttMethod->Enable(hl);
+     m_cbPttMethod->Enable(hl);
+     bool pttNeedsSep = hl &&
+diff --git a/src/gui/dialogs/dlg_setup_wizard.h b/src/gui/dialogs/dlg_setup_wizard.h
+index 71b4c6e06..a3b2b1b38 100644
+--- a/src/gui/dialogs/dlg_setup_wizard.h
++++ b/src/gui/dialogs/dlg_setup_wizard.h
+@@ -67,6 +67,8 @@ private:
+     wxComboBox*    m_cbSerialPort;
+     wxStaticText*  m_stSerialRate;
+     wxComboBox*    m_cbSerialRate;
++    wxStaticText*  m_stSerialHandshake;
++    wxComboBox*    m_cbSerialHandshake;
+     wxStaticText*  m_stPttMethod;
+     wxComboBox*    m_cbPttMethod;
+     wxStaticText*  m_stPttSerialPort;
+diff --git a/src/gui/dialogs/monitor_volume_adj.cpp b/src/gui/dialogs/monitor_volume_adj.cpp
+index 5c5a96d72..177479c48 100644
+--- a/src/gui/dialogs/monitor_volume_adj.cpp
++++ b/src/gui/dialogs/monitor_volume_adj.cpp
+@@ -67,7 +67,7 @@ void MonitorVolumeAdjPopup::OnDismiss()
+ {
+     // A new one is created each time it's asked for, so this one's done
+     // with (but is still in use by whatever's dismissing it).
+-    wxTheApp->CallAfter([this]() {
++    CallAfter([this]() {
+         Destroy();
+     });
+ }
+diff --git a/src/main.cpp b/src/main.cpp
+index 708164ca6..fc9ada4db 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -1980,6 +1980,10 @@ MainFrame::~MainFrame()
+     // to finish first, as OnTogBtnOnOff() does when closing while running.
+     waitForRigDisconnect_();
+ 
++    // Whatever hasn't finished by now (an unresponsive radio), and the PTT
++    // input port's teardown below, mustn't call into what's left of us.
++    rigCallbackGate_->close();
++
+     takeRigPttController();
+     takeRigFrequencyController();
+     takePTTInSerialPort();
+@@ -3245,6 +3249,11 @@ void MainFrame::closeRigControllers_()
+     // down below: these only enqueue onto each controller's own thread, so
+     // they don't block, and the radio is told to unkey before it stops
+     // getting audio.
++    // The handlers stay in place: on stopping, the application is still
++    // there to hear the disconnection (it clears the radio's mode from the
++    // Stats box). This teardown, and what a controller does while it's being
++    // destroyed below, can land after MainFrame is gone, so the handlers go
++    // through rigCallbackGate_, which ~MainFrame() closes.
+     if (pttControllerToClose != nullptr && pttControllerToClose->isConnected())
+     {
+         pttControllerToClose->ptt(false);
+diff --git a/src/main.h b/src/main.h
+index edc996479..f2bb0b4e4 100644
+--- a/src/main.h
++++ b/src/main.h
+@@ -83,6 +83,7 @@
+ #include "rig_control/HamlibRigController.h"
+ #include "rig_control/SerialPortOutRigController.h"
+ #include "rig_control/SerialPortInRigController.h"
++#include "rig_control/CallbackGate.h"
+ #include "reporting/IReporter.h"
+ #include "reporting/FreeDVReporter.h"
+ #include "freedv_interface.h"
+@@ -438,7 +439,7 @@ class MainFrame : public TopFrame
+ 
+     // Voice Keyer state machine
+ 
+-    int                     vk_state;
++    std::atomic<int>        vk_state;
+     void VoiceKeyerProcessEvent(int vk_event);
+ 
+         void StopPlayFileToMicIn(void);
+@@ -690,6 +691,11 @@ class MainFrame : public TopFrame
+         std::future<void> rigPttDisconnectFuture_;
+         std::future<void> rigFreqDisconnectFuture_;
+ 
++        // Every handler this window gives a rig controller runs through this,
++        // and it's closed before the window goes away: a controller can still
++        // be disconnecting then, and its teardown runs those handlers.
++        std::shared_ptr<CallbackGate> rigCallbackGate_ = std::make_shared<CallbackGate>();
++
+         // Waits up to 3 seconds for both of the above.
+         void waitForRigDisconnect_();
+ 
+diff --git a/src/ongui.cpp b/src/ongui.cpp
+index 195433588..e19af9177 100644
+--- a/src/ongui.cpp
++++ b/src/ongui.cpp
+@@ -664,6 +664,7 @@ bool MainFrame::OpenHamlibRig() {
+     
+     wxString port = wxGetApp().appConfiguration.rigControlConfiguration.hamlibSerialPort;
+     wxString pttPort = wxGetApp().appConfiguration.rigControlConfiguration.hamlibPttSerialPort;
++    wxString handshake = wxGetApp().appConfiguration.rigControlConfiguration.hamlibSerialHandshake;
+     auto pttType = (HamlibRigController::PttType)wxGetApp().appConfiguration.rigControlConfiguration.hamlibPTTType.get();
+     
+     int serial_rate = wxGetApp().appConfiguration.rigControlConfiguration.hamlibSerialRate;
+@@ -677,34 +678,39 @@ bool MainFrame::OpenHamlibRig() {
+                 wxGetApp().appConfiguration.rigControlConfiguration.hamlibSaveRestoreFrequency,
+             wxGetApp().appConfiguration.rigControlConfiguration.hamlibEnableFreqChangesOnly,
+             wxGetApp().appConfiguration.rigControlConfiguration.hamlibForceRTSOn,
+-            wxGetApp().appConfiguration.rigControlConfiguration.hamlibForceDTROn);
++            wxGetApp().appConfiguration.rigControlConfiguration.hamlibForceDTROn,
++            std::string((const char*)handshake.mb_str(wxConvUTF8)));
+ 
+         // Hamlib also controls PTT.
+         firstFreqUpdateOnConnect_ = false;
+         
+-        tmp->onRigError += [this](IRigController*, std::string const& err)
+-        {
+-            CallAfter([&, err]() {
+-                // TRANSLATORS: %s is the error message returned by Hamlib.
+-                wxString fullErr = wxString::Format(_("Couldn't connect to Radio with hamlib: %s"), wxString::FromUTF8(err.c_str()));
+-                wxMessageBox(fullErr, _("Error"), wxOK | wxICON_ERROR, this);
++        // (Each through rigCallbackGate_, as the controller can outlive us.)
++        auto gate = rigCallbackGate_;
++        tmp->onRigError += [this, gate](IRigController*, std::string const& err)
++        {
++            gate->run([&]() {
++                CallAfter([&, err]() {
++                    // TRANSLATORS: %s is the error message returned by Hamlib.
++                    wxString fullErr = wxString::Format(_("Couldn't connect to Radio with hamlib: %s"), wxString::FromUTF8(err.c_str()));
++                    wxMessageBox(fullErr, _("Error"), wxOK | wxICON_ERROR, this);
++                });
+             });
+         };
+ 
+-        tmp->onRigConnected += [&](IRigController* ptr) {
+-            onRadioConnected_(ptr);
++        tmp->onRigConnected += [this, gate](IRigController* ptr) {
++            gate->run([&]() { onRadioConnected_(ptr); });
+         };
+ 
+-        tmp->onRigDisconnected += [&](IRigController* ptr) {
+-            onRadioDisconnected_(ptr);
++        tmp->onRigDisconnected += [this, gate](IRigController* ptr) {
++            gate->run([&]() { onRadioDisconnected_(ptr); });
+         };
+ 
+-        tmp->onFreqModeChange += [&](IRigFrequencyController* ptr, uint64_t freq, IRigFrequencyController::Mode mode) {
+-            onFrequencyModeChange_(ptr, freq, mode);
++        tmp->onFreqModeChange += [this, gate](IRigFrequencyController* ptr, uint64_t freq, IRigFrequencyController::Mode mode) {
++            gate->run([&]() { onFrequencyModeChange_(ptr, freq, mode); });
+         };
+         
+-        tmp->onPttChange += [&](IRigPttController*, bool state) {
+-            onRigPttChange_(state);
++        tmp->onPttChange += [this, gate](IRigPttController*, bool state) {
++            gate->run([&]() { onRigPttChange_(state); });
+         };
+         // Publish once the handlers are wired but before connecting: this
+         // runs on either the UI thread (Settings) or the "TurningOn" worker,
+@@ -734,31 +740,35 @@ void MainFrame::OpenOmniRig()
+     // OmniRig also controls PTT. Wire handlers on the local object first,
+     // then publish under the handle lock; this runs on either the UI
+     // thread (Settings) or the "TurningOn" worker.
+-    tmp->onRigError += [this](IRigController*, std::string err)
++    // (Each through rigCallbackGate_, as the controller can outlive us.)
++    auto gate = rigCallbackGate_;
++    tmp->onRigError += [this, gate](IRigController*, std::string err)
+     {
+-        CallAfter([&, err]() {
+-            // TRANSLATORS: %s is the error message returned by OmniRig.
+-            wxString fullErr = wxString::Format(_("Couldn't connect to Radio with OmniRig: %s"), wxString::FromUTF8(err.c_str()));
+-            wxMessageBox(fullErr, _("Error"), wxOK | wxICON_ERROR, this);
++        gate->run([&]() {
++            CallAfter([&, err]() {
++                // TRANSLATORS: %s is the error message returned by OmniRig.
++                wxString fullErr = wxString::Format(_("Couldn't connect to Radio with OmniRig: %s"), wxString::FromUTF8(err.c_str()));
++                wxMessageBox(fullErr, _("Error"), wxOK | wxICON_ERROR, this);
++            });
+         });
+     };
+ 
+-    tmp->onRigConnected += [&](IRigController* ptr) {
+-        onRadioConnected_(ptr);
++    tmp->onRigConnected += [this, gate](IRigController* ptr) {
++        gate->run([&]() { onRadioConnected_(ptr); });
+     };
+ 
+-    tmp->onRigDisconnected += [&](IRigController* ptr) {
+-        onRadioDisconnected_(ptr);
++    tmp->onRigDisconnected += [this, gate](IRigController* ptr) {
++        gate->run([&]() { onRadioDisconnected_(ptr); });
+     };
+ 
+-    tmp->onFreqModeChange += [&](IRigFrequencyController* ptr, uint64_t freq, IRigFrequencyController::Mode mode) {
+-        onFrequencyModeChange_(ptr, freq, mode);
++    tmp->onFreqModeChange += [this, gate](IRigFrequencyController* ptr, uint64_t freq, IRigFrequencyController::Mode mode) {
++        gate->run([&]() { onFrequencyModeChange_(ptr, freq, mode); });
+     };
+ 
+     if (!snapshotRigPttController())
+     {
+-        tmp->onPttChange += [&](IRigPttController*, bool state) {
+-            onRigPttChange_(state);
++        tmp->onPttChange += [this, gate](IRigPttController*, bool state) {
++            gate->run([&]() { onRigPttChange_(state); });
+         };
+         publishRigPttController(tmp);
+     }
+diff --git a/src/pipeline/BeepStep.cpp b/src/pipeline/BeepStep.cpp
+index e44803b01..5a61d6d89 100644
+--- a/src/pipeline/BeepStep.cpp
++++ b/src/pipeline/BeepStep.cpp
+@@ -87,6 +87,11 @@ int BeepStep::getOutputSampleRate() const FREEDV_NONBLOCKING
+ 
+ short* BeepStep::execute(short*, int numInputSamples, int* numOutputSamples) FREEDV_NONBLOCKING
+ {
++    // shortcut: outputSamples_ holds one second of audio and callers pass
++    // 20 ms blocks; truncate anything longer rather than write past the end
++    // of it, and don't report a negative count back as one.
++    numInputSamples = std::max(0, std::min(numInputSamples, sampleRate_));
++
+     *numOutputSamples = numInputSamples;
+ 
+     short* outPtr = outputSamples_.get();
+diff --git a/src/pipeline/EqualizerStep.cpp b/src/pipeline/EqualizerStep.cpp
+index 2c6dc3f1f..4b660313a 100644
+--- a/src/pipeline/EqualizerStep.cpp
++++ b/src/pipeline/EqualizerStep.cpp
+@@ -70,6 +70,11 @@ int EqualizerStep::getOutputSampleRate() const FREEDV_NONBLOCKING
+ 
+ short* EqualizerStep::execute(short* inputSamples, int numInputSamples, int* numOutputSamples) FREEDV_NONBLOCKING
+ {
++    // shortcut: outputSamples_ holds one second of audio and callers pass
++    // 20 ms blocks; truncate anything longer rather than run off the end of
++    // it, and don't report a negative count back as one.
++    numInputSamples = std::max(0, std::min(numInputSamples, sampleRate_));
++
+     bool copiedToOutput = false;
+     *numOutputSamples = numInputSamples;
+ 
+diff --git a/src/pipeline/PlaybackStep.cpp b/src/pipeline/PlaybackStep.cpp
+index 8f6ba50e0..c5a980c70 100644
+--- a/src/pipeline/PlaybackStep.cpp
++++ b/src/pipeline/PlaybackStep.cpp
+@@ -95,6 +95,12 @@ int PlaybackStep::getOutputSampleRate() const FREEDV_NONBLOCKING
+ 
+ short* PlaybackStep::execute(short*, int numInputSamples, int* numOutputSamples) FREEDV_NONBLOCKING
+ {
++    // shortcut: outputSamples_ holds one second of audio and callers pass
++    // 20 ms blocks; truncate anything longer rather than fill past the end of
++    // it (the FIFO keeps the rest), and don't turn a negative count into an
++    // enormous one below.
++    numInputSamples = std::max(0, std::min(numInputSamples, inputSampleRate_));
++
+     unsigned int nsf = numInputSamples * getOutputSampleRate()/getInputSampleRate();
+     *numOutputSamples = std::min((unsigned int)outputFifo_.numUsed(), nsf);
+     
+diff --git a/src/pipeline/test/BeepStepTest.cpp b/src/pipeline/test/BeepStepTest.cpp
+index 2469bf7e3..f52ece8ca 100644
+--- a/src/pipeline/test/BeepStepTest.cpp
++++ b/src/pipeline/test/BeepStepTest.cpp
+@@ -335,6 +335,21 @@ bool resetRestartsBeep()
+     return run(*step, TOTAL_SAMPLES) == expected;
+ }
+ 
++// The step pre-allocates one second of output, so a block longer than that
++// has to be truncated rather than written past the end of the buffer.
++bool truncatesBlocksLongerThanOneSecond()
++{
++    std::unique_ptr<BeepStep> step(createStep(false));
++
++    auto output = run(*step, SAMPLE_RATE + 1);
++    if ((int)output.size() != SAMPLE_RATE)
++    {
++        std::cout << "[" << output.size() << " samples returned, expected " << SAMPLE_RATE << "] ";
++        return false;
++    }
++    return true;
++}
++
+ }
+ 
+ int main()
+@@ -353,5 +368,6 @@ int main()
+     executeTestCase("completionNotCalledUntilRepeatsAreDone", completionNotCalledUntilRepeatsAreDone);
+     executeTestCase("completionCalledOnceWhenStepIsReset", completionCalledOnceWhenStepIsReset);
+     executeTestCase("resetRestartsBeep", resetRestartsBeep);
++    executeTestCase("truncatesBlocksLongerThanOneSecond", truncatesBlocksLongerThanOneSecond);
+     return testResult();
+ }
+diff --git a/src/pipeline/test/EqualizerStepTest.cpp b/src/pipeline/test/EqualizerStepTest.cpp
+index 8307c2c98..0036f4a96 100644
+--- a/src/pipeline/test/EqualizerStepTest.cpp
++++ b/src/pipeline/test/EqualizerStepTest.cpp
+@@ -262,6 +262,32 @@ bool handlesEmptyInput()
+     return numOutput == 0 && f.lock.try_lock();
+ }
+ 
++// The step pre-allocates one second of output, so a block longer than that
++// has to be truncated rather than written past the end of the buffer.
++bool truncatesBlocksLongerThanOneSecond()
++{
++    Fixture f;
++    f.enable = true;
++    f.designBandFilters();
++    f.designVolumeFilter(0.0f);
++
++    std::vector<short> tooLong(SAMPLE_RATE + 1, 1000);
++    int numOutput = -1;
++    short* output = f.step.execute(tooLong.data(), (int)tooLong.size(), &numOutput);
++
++    if (numOutput != SAMPLE_RATE)
++    {
++        std::cout << "[" << numOutput << " samples returned, expected " << SAMPLE_RATE << "] ";
++        return false;
++    }
++    if (output == nullptr)
++    {
++        std::cout << "[no output returned] ";
++        return false;
++    }
++    return true;
++}
++
+ }
+ 
+ int main()
+@@ -277,6 +303,7 @@ int main()
+     executeTestCase("passesThroughInputWhileFiltersAreBeingUpdated", passesThroughInputWhileFiltersAreBeingUpdated);
+     executeTestCase("releasesLockAfterExecuting", releasesLockAfterExecuting);
+     executeTestCase("handlesEmptyInput", handlesEmptyInput);
++    executeTestCase("truncatesBlocksLongerThanOneSecond", truncatesBlocksLongerThanOneSecond);
+ 
+     sox_biquad_finish();
+     return testResult();
+diff --git a/src/pipeline/test/FreeDVInterfaceTest.cpp b/src/pipeline/test/FreeDVInterfaceTest.cpp
+index fceb17540..7938fd03e 100644
+--- a/src/pipeline/test/FreeDVInterfaceTest.cpp
++++ b/src/pipeline/test/FreeDVInterfaceTest.cpp
+@@ -272,13 +272,9 @@ bool reportsNamesAndSizes()
+     result &= check("receive speech samples per frame", iface.dv.getRxNumSpeechSamples(), iface.dv.getTxNumSpeechSamples());
+     result &= checkTrue("no receive modem samples per frame", iface.dv.getRxNumModemSamples() > 0);
+ 
+-    // Room is needed for whichever is longer of a frame of voice and the end of over.
+-    int withoutPipeline = iface.dv.getTxNNomModemSamples();
+-    result &= checkTrue("no transmit modem samples per frame", withoutPipeline > 0);
+-    {
+-        auto tx = iface.transmitPipeline();
+-        result &= checkTrue("transmit modem samples per frame shrank once transmitting", iface.dv.getTxNNomModemSamples() >= withoutPipeline);
+-    }
++    // Room is needed for whichever is longer of a frame of voice and the end
++    // of over; see transmitFrameSizeOutlivesTheTransmitPipeline below.
++    result &= checkTrue("no transmit modem samples per frame", iface.dv.getTxNNomModemSamples() > 0);
+ 
+     // RADE has no bit error statistics; fixed values keep the display sensible.
+     result &= check("total bits", iface.dv.getTotalBits(), 1);
+@@ -512,6 +508,92 @@ bool reliableTextAskedForBeforeStartingIsIgnored()
+     return true;
+ }
+ 
++// The figure for how big a transmit frame has to be doesn't depend on a
++// transmit pipeline happening to exist: the TX thread owns that pipeline and
++// frees it when the session ends, while other threads still ask for the size.
++bool transmitFrameSizeOutlivesTheTransmitPipeline()
++{
++    Interface iface;
++
++    int withoutPipeline = iface.dv.getTxNNomModemSamples();
++
++    auto tx = iface.transmitPipeline();
++    int withPipeline = iface.dv.getTxNNomModemSamples();
++
++    // The TX thread is done with the pipeline, which takes the RADE transmit
++    // step inside it with it.
++    tx.reset();
++
++    bool result = checkTrue("no transmit frame size before transmitting", withoutPipeline > 0);
++    result &= checkTrue("no transmit frame size while transmitting", withPipeline > 0);
++    result &= check("transmit frame size after the pipeline is gone",
++        iface.dv.getTxNNomModemSamples(), withPipeline);
++    return result;
++}
++
++// The UI writes the RX statistics block from handlers that can land after
++// another thread has stopped the modem (the Analog toggle clears the SNR
++// readout), so it has to outlive the session that filled it.
++bool rxStatsOutliveTheModem()
++{
++    FreeDVInterface dv;
++
++    bool result = true;
++    result &= checkTrue("no RX statistics before starting", dv.getCurrentRxModemStats() != nullptr);
++
++    dv.start(100, false);
++    dv.getCurrentRxModemStats()->snr_est = 12.0f;
++    dv.stop();
++
++    // The spectrum the receive pipeline computes needs the FFT the block was
++    // opened with; stopping mustn't leave the next session with a closed one.
++    result &= checkTrue("RX spectrum's FFT closed by stopping",
++        dv.getCurrentRxModemStats()->fft_cfg != nullptr);
++
++    // Written after the stop, as the UI can.
++    dv.getCurrentRxModemStats()->snr_est = 5.0f;
++    dv.getCurrentRxModemStats()->sync_metric = 0.75f;
++
++    dv.start(100, false);
++    result &= check("RX SNR carried into the new session",
++        dv.getCurrentRxModemStats()->snr_est, 0.0f);
++    result &= check("RX sync metric carried into the new session",
++        dv.getCurrentRxModemStats()->sync_metric, 0.0f);
++    dv.stop();
++    return result;
++}
++
++// A new callsign can be handed over on one thread (Settings, reporting
++// restarted mid-session) while another is turning the modem off.
++bool callsignChangeWhileAnotherThreadStops()
++{
++    Interface iface(true);
++
++    std::atomic<bool> finished{false};
++    std::atomic<int> changes{0};
++
++    std::thread handingOverCallsign([&]() {
++        while (!finished.load(std::memory_order_acquire))
++        {
++            iface.dv.setReliableText("K6AQ");
++            changes.fetch_add(1, std::memory_order_relaxed);
++        }
++    });
++
++    std::this_thread::sleep_for(std::chrono::milliseconds(20));
++    iface.dv.stop();
++
++    finished.store(true, std::memory_order_release);
++    handingOverCallsign.join();
++
++    if (changes.load() == 0)
++    {
++        std::cout << "[no callsign change overlapped the stop] ";
++        return false;
++    }
++    return true;
++}
++
+ } // namespace
+ 
+ int main()
+@@ -526,6 +608,9 @@ int main()
+     executeTestCase("destroyingARunningInterfaceStopsIt", destroyingARunningInterfaceStopsIt);
+     executeTestCase("startingVerboseBringsTheInterfaceUp", startingVerboseBringsTheInterfaceUp);
+     executeTestCase("reliableTextAskedForBeforeStartingIsIgnored", reliableTextAskedForBeforeStartingIsIgnored);
++    executeTestCase("transmitFrameSizeOutlivesTheTransmitPipeline", transmitFrameSizeOutlivesTheTransmitPipeline);
++    executeTestCase("rxStatsOutliveTheModem", rxStatsOutliveTheModem);
++    executeTestCase("callsignChangeWhileAnotherThreadStops", callsignChangeWhileAnotherThreadStops);
+ 
+     return testResult();
+ }
+diff --git a/src/pipeline/test/PlaybackStepTest.cpp b/src/pipeline/test/PlaybackStepTest.cpp
+index 5f4a24a21..3496c6518 100644
+--- a/src/pipeline/test/PlaybackStepTest.cpp
++++ b/src/pipeline/test/PlaybackStepTest.cpp
+@@ -225,6 +225,33 @@ bool neverOutputsMoreThanRequested()
+     return output == std::vector<short>(contents.begin(), contents.begin() + 100);
+ }
+ 
++// The step's own buffer holds one second of audio, so a block longer than
++// that has to be truncated rather than filled from the (five second) FIFO
++// past the end of the buffer.
++bool truncatesBlocksLongerThanOneSecond()
++{
++    auto contents = ramp(2 * SAMPLE_RATE);
++    TestFile file(contents, SAMPLE_RATE);
++
++    Fixture f;
++    f.currentFile = &file;
++
++    // Pump the file reader until there's well over a second buffered.
++    for (int i = 0; i < 20; i++)
++    {
++        f.runOnce(0);
++        std::this_thread::sleep_for(10ms);
++    }
++
++    auto output = f.runOnce(SAMPLE_RATE + 1);
++    if ((int)output.size() > SAMPLE_RATE)
++    {
++        std::cout << "[" << output.size() << " samples returned] ";
++        return false;
++    }
++    return output.size() > 0;
++}
++
+ bool reportsCompletionOnceAfterEverythingIsPlayed()
+ {
+     auto contents = ramp(SAMPLE_RATE / 2);
+@@ -564,6 +591,7 @@ int main()
+     executeTestCase("noOutputWithoutFile", noOutputWithoutFile);
+     executeTestCase("playsContentsOfFile", playsContentsOfFile);
+     executeTestCase("neverOutputsMoreThanRequested", neverOutputsMoreThanRequested);
++    executeTestCase("truncatesBlocksLongerThanOneSecond", truncatesBlocksLongerThanOneSecond);
+     executeTestCase("reportsCompletionOnceAfterEverythingIsPlayed", reportsCompletionOnceAfterEverythingIsPlayed);
+     executeTestCase("loopsWhenCompletionRewindsFile", loopsWhenCompletionRewindsFile);
+     executeTestCase("resamplesFileToPipelineRate (16 kHz file)", []() { return resamplesFileToPipelineRate(16000); });
+diff --git a/src/rig_control/CMakeLists.txt b/src/rig_control/CMakeLists.txt
+index 6394a1c6e..c607de9c7 100644
+--- a/src/rig_control/CMakeLists.txt
++++ b/src/rig_control/CMakeLists.txt
+@@ -21,6 +21,9 @@ target_link_libraries(fdv_rig_control PUBLIC FreeDVBackend::fdv_util)
+ target_compile_options(fdv_rig_control PRIVATE ${WARNINGS_AS_ERRORS_FLAGS})
+ 
+ if(UNITTEST)
++    # The gate is header-only: no controller, and no hamlib, in it.
++    DefineFreeDVUnitTest(rig_control CallbackGateTest fdv_rig_control)
++
+ if(HAMLIB_ADD_DEPENDENCY)
+     # Hamlib is being built as part of FreeDV.
+     DefineFreeDVUnitTest(rig_control HamlibRigControllerTest fdv_rig_control hamlib)
+diff --git a/src/rig_control/CallbackGate.h b/src/rig_control/CallbackGate.h
+new file mode 100644
+index 000000000..bfabe300d
+--- /dev/null
++++ b/src/rig_control/CallbackGate.h
+@@ -0,0 +1,62 @@
++//=========================================================================
++// Name:            CallbackGate.h
++// Purpose:         Lets an object stop callbacks into it, including ones
++//                  already queued on another thread, before it goes away.
++//
++// Authors:         Mooneer Salem
++// License:
++//
++//  All rights reserved.
++//
++//  This program is free software; you can redistribute it and/or modify
++//  it under the terms of the GNU Lesser General Public License version 2.1,
++//  as published by the Free Software Foundation.  This program is
++//  distributed in the hope that it will be useful, but WITHOUT ANY
++//  WARRANTY; without even the implied warranty of MERCHANTABILITY or
++//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
++//  License for more details.
++//
++//  You should have received a copy of the GNU Lesser General Public License
++//  along with this program; if not, see <http://www.gnu.org/licenses/>.
++//
++//=========================================================================
++
++#ifndef CALLBACK_GATE_H
++#define CALLBACK_GATE_H
++
++#include <shared_mutex>
++
++// A rig controller can outlive whoever registered its handlers (a controller
++// is destroyed off to the side, and a shutdown only waits so long for it), and
++// the teardown it has queued still runs them. Clearing the handlers can't help
++// with that: the clear can only be queued behind the same teardown. So the
++// owner holds one of these in a shared_ptr, has each handler capture it and
++// do its work through run(), and calls close() before it goes away.
++//
++// close() waits for a handler that's running to finish, and from then on run()
++// does nothing. Handlers must not block on the thread that calls close().
++class CallbackGate
++{
++public:
++    template<typename Fn>
++    void run(Fn&& fn)
++    {
++        std::shared_lock<std::shared_mutex> lk(mtx_);
++        if (open_)
++        {
++            fn();
++        }
++    }
++
++    void close()
++    {
++        std::unique_lock<std::shared_mutex> lk(mtx_);
++        open_ = false;
++    }
++
++private:
++    std::shared_mutex mtx_;
++    bool open_ = true;
++};
++
++#endif // CALLBACK_GATE_H
+diff --git a/src/rig_control/HamlibRigController.cpp b/src/rig_control/HamlibRigController.cpp
+index b5494bd98..f78ef0a3a 100644
+--- a/src/rig_control/HamlibRigController.cpp
++++ b/src/rig_control/HamlibRigController.cpp
+@@ -73,7 +73,7 @@ bool HamlibRigController::RigCompare_(const struct rig_caps *rig1, const struct
+     return rig1->rig_model < rig2->rig_model;
+ }
+ 
+-HamlibRigController::HamlibRigController(std::string rigName, std::string serialPort, const int serialRate, const int civHex, const PttType pttType, std::string pttSerialPort, bool restoreFreqModeOnDisconnect, bool freqOnly, bool forceRtsOn, bool forceDtrOn)
++HamlibRigController::HamlibRigController(std::string rigName, std::string serialPort, const int serialRate, const int civHex, const PttType pttType, std::string pttSerialPort, bool restoreFreqModeOnDisconnect, bool freqOnly, bool forceRtsOn, bool forceDtrOn, std::string serialHandshake)
+     : ThreadedObject("hamlib")
+     , rigName_(std::move(rigName))
+     , serialPort_(std::move(serialPort))
+@@ -83,6 +83,7 @@ HamlibRigController::HamlibRigController(std::string rigName, std::string serial
+     , pttSerialPort_(std::move(pttSerialPort))
+     , forceRtsOn_(forceRtsOn)
+     , forceDtrOn_(forceDtrOn)
++    , serialHandshake_(std::move(serialHandshake))
+     , rig_(nullptr)
+     , multipleVfos_(false)
+     , pttSet_(false)
+@@ -102,7 +103,7 @@ HamlibRigController::HamlibRigController(std::string rigName, std::string serial
+     InitializeHamlibLibrary();
+ }
+ 
+-HamlibRigController::HamlibRigController(int rigIndex, std::string serialPort, const int serialRate, const int civHex, const PttType pttType, std::string pttSerialPort, bool restoreFreqModeOnDisconnect, bool freqOnly, bool forceRtsOn, bool forceDtrOn)
++HamlibRigController::HamlibRigController(int rigIndex, std::string serialPort, const int serialRate, const int civHex, const PttType pttType, std::string pttSerialPort, bool restoreFreqModeOnDisconnect, bool freqOnly, bool forceRtsOn, bool forceDtrOn, std::string serialHandshake)
+     : ThreadedObject("hamlib")
+     , rigName_(RigIndexToName(rigIndex))
+     , serialPort_(std::move(serialPort))
+@@ -112,6 +113,7 @@ HamlibRigController::HamlibRigController(int rigIndex, std::string serialPort, c
+     , pttSerialPort_(std::move(pttSerialPort))
+     , forceRtsOn_(forceRtsOn)
+     , forceDtrOn_(forceDtrOn)
++    , serialHandshake_(std::move(serialHandshake))
+     , rig_(nullptr)
+     , multipleVfos_(false)
+     , pttSet_(false)
+@@ -135,6 +137,11 @@ HamlibRigController::~HamlibRigController()
+ {
+     destroying_ = true;
+ 
++    // The application has let go of this controller, so the disconnection
++    // made below isn't for it. (Teardown it queued before letting go runs
++    // first and still reports; its handlers guard against outliving it.)
++    stopReporting();
++
+     // Disconnect in a synchronous fashion before killing our thread.
+     std::shared_ptr<std::promise<void>> prom = std::make_shared<std::promise<void>>();
+     auto fut = prom->get_future();
+@@ -152,6 +159,19 @@ HamlibRigController::~HamlibRigController()
+     waitForAllTasksComplete_();
+ }
+ 
++void HamlibRigController::stopReporting()
++{
++    // Queued on our own thread, ahead of any teardown that follows, so the
++    // handlers can't be changed while they're being run.
++    enqueue_([this]() {
++        onRigError.clear();
++        onRigConnected.clear();
++        onRigDisconnected.clear();
++        onPttChange.clear();
++        onFreqModeChange.clear();
++    });
++}
++
+ static int LogHamlibErrors_(
+     enum rig_debug_level_e debug_level,
+     rig_ptr_t,
+@@ -265,6 +285,22 @@ int HamlibRigController::getRigResponseTimeMicroseconds()
+     return rigResponseTime_;
+ }
+ 
++std::string HamlibRigController::SerialHandshakeValue(int index)
++{
++    constexpr int count = sizeof(SERIAL_HANDSHAKE_VALUES) / sizeof(SERIAL_HANDSHAKE_VALUES[0]);
++    return (index >= 0 && index < count) ? SERIAL_HANDSHAKE_VALUES[index] : SERIAL_HANDSHAKE_DEFAULT;
++}
++
++int HamlibRigController::SerialHandshakeIndex(std::string const& value)
++{
++    constexpr int count = sizeof(SERIAL_HANDSHAKE_VALUES) / sizeof(SERIAL_HANDSHAKE_VALUES[0]);
++    for (int index = 0; index < count; index++)
++    {
++        if (value == SERIAL_HANDSHAKE_VALUES[index]) return index;
++    }
++    return 0;
++}
++
+ int HamlibRigController::RigNameToIndex(std::string const& rigName)
+ {
+     InitializeHamlibLibrary();
+@@ -488,6 +524,16 @@ void HamlibRigController::connectImpl_()
+         rig_set_conf(tmpRig, rig_token_lookup(tmpRig, "dtr_state"), "ON");
+     }
+     
++    // Flow control. Some radios' USB-to-serial interfaces have no RTS/CTS
++    // lines, so Hamlib's own choice for the model (Hardware for a Kenwood
++    // TS-590S, for example) leaves it waiting for CTS and the connection
++    // times out. "Default" means leave whatever Hamlib has alone.
++    if (!serialHandshake_.empty() && serialHandshake_ != SERIAL_HANDSHAKE_DEFAULT)
++    {
++        log_debug("hamlib: setting serial handshake: %s", serialHandshake_.c_str());
++        rig_set_conf(tmpRig, rig_token_lookup(tmpRig, "serial_handshake"), serialHandshake_.c_str());
++    }
++
+     // Icom workaround from WSJT-X. Not sure it's needed here as
+     // FreeDV doesn't do split.
+     rig_set_conf(tmpRig, rig_token_lookup(tmpRig, "no_xchg"), "1");
+diff --git a/src/rig_control/HamlibRigController.h b/src/rig_control/HamlibRigController.h
+index 5511a4eb1..6b1843cd3 100644
+--- a/src/rig_control/HamlibRigController.h
++++ b/src/rig_control/HamlibRigController.h
+@@ -49,13 +49,25 @@ public:
+         PTT_VIA_CAT_DATA,
+     };
+     
+-    HamlibRigController(std::string rigName, std::string serialPort, const int serialRate, const int civHex, const PttType pttType, std::string pttSerialPort, bool restoreFreqModeOnDisconnect, bool freqOnly, bool forceRtsOn, bool forceDtrOn);
+-    HamlibRigController(int rigIndex, std::string serialPort, const int serialRate, const int civHex, const PttType pttType, std::string pttSerialPort, bool restoreFreqModeOnDisconnect, bool freqOnly, bool forceRtsOn, bool forceDtrOn);
++    // Hamlib's "serial_handshake" values, plus this one meaning "leave the
++    // radio's own choice alone".
++    static constexpr const char* SERIAL_HANDSHAKE_DEFAULT = "Default";
++    // What's saved for each drop down position (in SERIAL_HANDSHAKE_VALUES's
++    // order: Default, None, Hardware, XONXOFF; Default for one out of range,
++    // such as -1 with nothing selected), and the position of a value
++    // (Default's for one that isn't offered). The labels shown are
++    // translated, so it's these values that go in the config.
++    static std::string SerialHandshakeValue(int index);
++    static int SerialHandshakeIndex(std::string const& value);
++
++    HamlibRigController(std::string rigName, std::string serialPort, const int serialRate, const int civHex, const PttType pttType, std::string pttSerialPort, bool restoreFreqModeOnDisconnect, bool freqOnly, bool forceRtsOn, bool forceDtrOn, std::string serialHandshake = SERIAL_HANDSHAKE_DEFAULT);
++    HamlibRigController(int rigIndex, std::string serialPort, const int serialRate, const int civHex, const PttType pttType, std::string pttSerialPort, bool restoreFreqModeOnDisconnect, bool freqOnly, bool forceRtsOn, bool forceDtrOn, std::string serialHandshake = SERIAL_HANDSHAKE_DEFAULT);
+     virtual ~HamlibRigController();
+     
+     virtual void connect() override;
+     virtual void disconnect() override;
+     virtual bool isConnected() override;
++    void stopReporting();
+     virtual void ptt(bool state) override;
+     virtual void setFrequency(uint64_t frequency) override;
+     virtual void setMode(IRigFrequencyController::Mode mode) override;
+@@ -75,6 +87,10 @@ public:
+     virtual int getRigResponseTimeMicroseconds() override;
+ 
+ private:
++    // The values, in the order the drop downs offer them. (Use the functions
++    // above rather than indexing this.)
++    static constexpr const char* SERIAL_HANDSHAKE_VALUES[] = { SERIAL_HANDSHAKE_DEFAULT, "None", "Hardware", "XONXOFF" };
++
+     // Lets unit tests reach the (simulated) radio behind the controller.
+     friend struct HamlibRigControllerTestAccess;
+ 
+@@ -89,6 +105,7 @@ private:
+     std::string pttSerialPort_;
+     const bool forceRtsOn_;
+     const bool forceDtrOn_;
++    const std::string serialHandshake_;
+ 
+     std::atomic<RIG*> rig_;
+     bool multipleVfos_;
+diff --git a/src/rig_control/SerialPortInRigController.cpp b/src/rig_control/SerialPortInRigController.cpp
+index 6620a8bf2..17fc96bf0 100644
+--- a/src/rig_control/SerialPortInRigController.cpp
++++ b/src/rig_control/SerialPortInRigController.cpp
+@@ -64,13 +64,17 @@ SerialPortInRigController::~SerialPortInRigController()
+ {
+     // Stop polling from the controller's own thread. A disconnect requested
+     // just before destruction may still be in progress there, and that uses
+-    // the polling thread. The disconnection handlers are dropped too, so the
+-    // disconnect ~SerialPortRigController() makes doesn't report one to an
+-    // application that's letting go of this controller.
++    // the polling thread. The handlers are dropped too, so nothing after this
++    // (the disconnect ~SerialPortRigController() makes, say) reports to an
++    // application that's letting go of this controller. A poll queued ahead
++    // of this still can, which is why MainFrame's handlers go through its
++    // rigCallbackGate_.
+     std::shared_ptr<std::promise<void>> prom = std::make_shared<std::promise<void>>();
+     auto fut = prom->get_future();
+     enqueue_([this, prom]() {
+         onRigDisconnected.clear();
++        onRigError.clear();
++        onPttChange.clear();
+ 
+         threadExiting_ = true;
+         if (pollThread_.joinable())
+diff --git a/src/rig_control/SerialPortOutRigController.cpp b/src/rig_control/SerialPortOutRigController.cpp
+index 09e4258e4..4ec4d9ec2 100644
+--- a/src/rig_control/SerialPortOutRigController.cpp
++++ b/src/rig_control/SerialPortOutRigController.cpp
+@@ -43,6 +43,10 @@ void SerialPortOutRigController::onConnected_()
+ 
+ SerialPortOutRigController::~SerialPortOutRigController()
+ {
++    // As in ~SerialPortRigController(): the unkey done below isn't something
++    // to report to an application that has let go of this controller.
++    stopReporting();
++
+     // Disable PTT before shutdown.
+     std::shared_ptr<std::promise<void>> prom = std::make_shared<std::promise<void> >();
+     auto fut = prom->get_future();
+@@ -56,6 +60,12 @@ SerialPortOutRigController::~SerialPortOutRigController()
+     waitForAllTasksComplete_();
+ }
+ 
++void SerialPortOutRigController::stopReporting()
++{
++    SerialPortRigController::stopReporting();
++    enqueue_([this]() { onPttChange.clear(); });
++}
++
+ void SerialPortOutRigController::ptt(bool state)
+ {
+     enqueue_(std::bind(&SerialPortOutRigController::pttImpl_, this, state));
+diff --git a/src/rig_control/SerialPortOutRigController.h b/src/rig_control/SerialPortOutRigController.h
+index d2370af6c..fc289a2df 100644
+--- a/src/rig_control/SerialPortOutRigController.h
++++ b/src/rig_control/SerialPortOutRigController.h
+@@ -33,6 +33,7 @@ public:
+     virtual ~SerialPortOutRigController();
+ 
+     virtual void ptt(bool state) override;
++    void stopReporting();
+     
+     virtual int getRigResponseTimeMicroseconds() override;
+ 
+diff --git a/src/rig_control/SerialPortRigController.cpp b/src/rig_control/SerialPortRigController.cpp
+index 6dc55fe23..092550816 100644
+--- a/src/rig_control/SerialPortRigController.cpp
++++ b/src/rig_control/SerialPortRigController.cpp
+@@ -36,6 +36,11 @@ SerialPortRigController::SerialPortRigController(std::string serialPort)
+ 
+ SerialPortRigController::~SerialPortRigController()
+ {
++    // The application has let go of this controller, so the disconnection
++    // made below isn't for it. (Teardown it queued before letting go runs
++    // first and still reports; its handlers guard against outliving it.)
++    stopReporting();
++
+     // Disconnect in a synchronous fashion before killing our thread.
+     std::shared_ptr<std::promise<void>> prom = std::make_shared<std::promise<void>>();
+     auto fut = prom->get_future();
+@@ -50,6 +55,17 @@ SerialPortRigController::~SerialPortRigController()
+     waitForAllTasksComplete_();
+ }
+ 
++void SerialPortRigController::stopReporting()
++{
++    // Queued on our own thread, ahead of any teardown that follows, so the
++    // handlers can't be changed while they're being run.
++    enqueue_([this]() {
++        onRigError.clear();
++        onRigConnected.clear();
++        onRigDisconnected.clear();
++    });
++}
++
+ void SerialPortRigController::connect()
+ {
+     enqueue_(std::bind(&SerialPortRigController::connectImpl_, this));
+diff --git a/src/rig_control/SerialPortRigController.h b/src/rig_control/SerialPortRigController.h
+index 4a55c6f23..b2b6ad064 100644
+--- a/src/rig_control/SerialPortRigController.h
++++ b/src/rig_control/SerialPortRigController.h
+@@ -59,6 +59,7 @@ public:
+     virtual void connect() override;
+     virtual void disconnect() override;
+     virtual bool isConnected() override;
++    void stopReporting();
+ 
+ protected:
+     SerialPortRigController(std::string serialPort);
+diff --git a/src/rig_control/omnirig/OmniRigController.cpp b/src/rig_control/omnirig/OmniRigController.cpp
+index da83e164f..7c6e95d57 100644
+--- a/src/rig_control/omnirig/OmniRigController.cpp
++++ b/src/rig_control/omnirig/OmniRigController.cpp
+@@ -56,6 +56,11 @@ OmniRigController::~OmniRigController()
+ {
+     destroying_ = true;
+ 
++    // The application has let go of this controller, so the disconnection
++    // made below isn't for it. (Teardown it queued before letting go runs
++    // first and still reports; its handlers guard against outliving it.)
++    stopReporting();
++
+     // Disconnect in a synchronous fashion before killing our thread.
+     std::shared_ptr<std::promise<void>> prom = std::make_shared<std::promise<void>>();
+     auto fut = prom->get_future();
+@@ -73,6 +78,19 @@ OmniRigController::~OmniRigController()
+     waitForAllTasksComplete_();
+ }
+ 
++void OmniRigController::stopReporting()
++{
++    // Queued on our own thread, ahead of any teardown that follows, so the
++    // handlers can't be changed while they're being run.
++    enqueue_([this]() {
++        onRigError.clear();
++        onRigConnected.clear();
++        onRigDisconnected.clear();
++        onPttChange.clear();
++        onFreqModeChange.clear();
++    });
++}
++
+ void OmniRigController::connect()
+ {
+     enqueue_(std::bind(&OmniRigController::connectImpl_, this));
+@@ -139,7 +157,12 @@ void OmniRigController::connectImpl_()
+         }
+         else
+         {
+-            assert(0);
++            // OmniRig only has two rigs; there's nothing to use below.
++            omniRig_->Release();
++            omniRig_ = nullptr;
++            CoUninitialize();
++            onRigError(this, "OmniRig rig ID must be 1 or 2.");
++            return;
+         }
+         rig_.store(rig, std::memory_order_release);
+ 
+@@ -180,6 +203,7 @@ void OmniRigController::connectImpl_()
+     else
+     {
+         omniRig_ = nullptr;
++        CoUninitialize();
+         onRigError(this, "Could not create COM object for OmniRig.");
+     }
+ }
+@@ -211,10 +235,12 @@ void OmniRigController::disconnectImpl_()
+         currMode_ = UNKNOWN;
+ 
+         onRigDisconnected(this);
+-    }
+ 
+-    // Uninitialize COM.
+-    CoUninitialize ();
++        // Balances the CoInitializeEx() of the connect that got this far. (One
++        // that didn't has already balanced its own, so a disconnect after a
++        // failed connect -- Test PTT always makes one -- mustn't do it again.)
++        CoUninitialize();
++    }
+ }
+ 
+ void OmniRigController::pttImpl_(bool state)
+@@ -226,7 +252,7 @@ void OmniRigController::pttImpl_(bool state)
+         rig->put_Tx(state ? PM_TX : PM_RX);
+         auto newTime = std::chrono::steady_clock::now();
+         auto totalTimeMicroseconds = (int)std::chrono::duration_cast<std::chrono::microseconds>(newTime - oldTime).count();
+-        rigResponseTime_ = std::max(rigResponseTime_, totalTimeMicroseconds);
++        rigResponseTime_ = std::max(rigResponseTime_.load(), totalTimeMicroseconds);
+         
+         bool changed = false;
+         if (pttSet_ != state)
+diff --git a/src/rig_control/omnirig/OmniRigController.h b/src/rig_control/omnirig/OmniRigController.h
+index 311a10603..ccff24f8f 100644
+--- a/src/rig_control/omnirig/OmniRigController.h
++++ b/src/rig_control/omnirig/OmniRigController.h
+@@ -38,6 +38,7 @@ public:
+     virtual void connect() override;
+     virtual void disconnect() override;
+     virtual bool isConnected() override;
++    void stopReporting();
+     virtual void ptt(bool state) override;
+     virtual void setFrequency(uint64_t frequency) override;
+     virtual void setMode(IRigFrequencyController::Mode mode) override;
+@@ -59,8 +60,8 @@ private:
+     bool restoreOnDisconnect_;
+     long writableParams_; // used to help determine VFO
+     bool freqOnly_;
+-    int rigResponseTime_;
+-    bool destroying_;
++    std::atomic<int> rigResponseTime_;
++    std::atomic<bool> destroying_;
+     bool pttSet_;
+ 
+     void connectImpl_();
+diff --git a/src/rig_control/test/CallbackGateTest.cpp b/src/rig_control/test/CallbackGateTest.cpp
+new file mode 100644
+index 000000000..d3e72e4d1
+--- /dev/null
++++ b/src/rig_control/test/CallbackGateTest.cpp
+@@ -0,0 +1,114 @@
++//=========================================================================
++// Name:            CallbackGateTest.cpp
++// Purpose:         Unit tests for CallbackGate: what a rig callback may
++//                  still do once the window that registered it is going
++//                  away.
++//=========================================================================
++
++#include <atomic>
++#include <chrono>
++#include <future>
++#include <thread>
++
++#include "../CallbackGate.h"
++#include "../../test/UnitTestCommon.h"
++
++namespace {
++
++bool closedGateRunsNothing()
++{
++    CallbackGate gate;
++
++    bool ranWhileOpen = false;
++    gate.run([&]() { ranWhileOpen = true; });
++
++    gate.close();
++
++    bool ranAfterClose = false;
++    gate.run([&]() { ranAfterClose = true; });
++
++    return ranWhileOpen && !ranAfterClose;
++}
++
++// ~MainFrame and ~OptionsDlg close the gate and then expect to be free to
++// go away: a handler already running on a rig thread has to be finished by
++// the time close() returns, and one that hasn't started yet has to be
++// turned away rather than left to touch what's gone.
++bool closingWaitsForAHandlerInFlight()
++{
++    CallbackGate gate;
++
++    std::promise<void> handlerEntered;
++    auto entered = handlerEntered.get_future();
++    std::promise<void> letHandlerLeave;
++
++    std::thread handler([&]() {
++        gate.run([&]() {
++            handlerEntered.set_value();
++            letHandlerLeave.get_future().wait();
++        });
++    });
++
++    entered.wait();
++
++    std::promise<void> gateClosed;
++    auto closed = gateClosed.get_future();
++    std::thread closer([&]() {
++        gate.close();
++        gateClosed.set_value();
++    });
++
++    bool closeWaitedForTheHandler =
++        closed.wait_for(std::chrono::milliseconds(100)) == std::future_status::timeout;
++
++    letHandlerLeave.set_value();
++    handler.join();
++    closer.join();
++
++    bool laterHandlersTurnedAway = false;
++    gate.run([&]() { laterHandlersTurnedAway = true; });
++
++    return closeWaitedForTheHandler && !laterHandlersTurnedAway;
++}
++
++// Two controllers' threads can report at the same time; the gate is a
++// shared lock while they do, so neither waits for the other.
++bool handlersDoNotWaitForAnotherHandler()
++{
++    CallbackGate gate;
++
++    std::promise<void> firstIn;
++    auto firstEntered = firstIn.get_future();
++    std::promise<void> letFirstLeave;
++
++    std::thread first([&]() {
++        gate.run([&]() {
++            firstIn.set_value();
++            letFirstLeave.get_future().wait();
++        });
++    });
++
++    firstEntered.wait();
++
++    std::atomic<bool> secondRan{false};
++    std::thread second([&]() {
++        gate.run([&]() { secondRan = true; });
++    });
++    second.join();
++
++    letFirstLeave.set_value();
++    first.join();
++
++    return secondRan.load();
++}
++
++} // namespace
++
++int main()
++{
++    executeTestCase("closedGateRunsNothing", closedGateRunsNothing);
++    executeTestCase("closingWaitsForAHandlerInFlight", closingWaitsForAHandlerInFlight);
++    executeTestCase("handlersDoNotWaitForAnotherHandler", handlersDoNotWaitForAnotherHandler);
++
++    return testResult();
++}
+diff --git a/src/rig_control/test/HamlibRigControllerTest.cpp b/src/rig_control/test/HamlibRigControllerTest.cpp
+index 97f4d7a3c..bdc635aa4 100644
+--- a/src/rig_control/test/HamlibRigControllerTest.cpp
++++ b/src/rig_control/test/HamlibRigControllerTest.cpp
+@@ -172,6 +172,8 @@ struct SettingsProbe
+ {
+     static inline const std::string SERIAL_RIG_NAME = "Yaesu FreeDV Test Radio";
+     static inline const std::string ICOM_RIG_NAME = "Icom FreeDV Test Radio";
++    // A Kenwood radio, whose Hamlib backend asks for hardware flow control.
++    static inline const std::string HANDSHAKE_RIG_NAME = "Kenwood FreeDV Test Radio";
+     static inline const std::string SERIAL_PORT = "/nonexistent/serial/port";
+ 
+     // A simulated radio that, left alone, is given a long time to answer.
+@@ -184,8 +186,10 @@ struct SettingsProbe
+     static inline struct rig_caps serialCaps;
+     static inline struct rig_caps icomCaps;
+     static inline struct rig_caps slowCaps;
++    static inline struct rig_caps handshakeCaps;
+     static inline int (*realSerialCleanup)(RIG*) = nullptr;
+     static inline int (*realIcomCleanup)(RIG*) = nullptr;
++    static inline int (*realHandshakeCleanup)(RIG*) = nullptr;
+ 
+     // Note: Hamlib forgets about these if its list of radios is loaded again, 
+     // so this has to follow the controller doing so.
+@@ -196,7 +200,9 @@ struct SettingsProbe
+         auto serialSource = rig_get_caps(RIG_MODEL_FT817);
+         auto icomSource = rig_get_caps(RIG_MODEL_IC7300);
+         auto slowSource = rig_get_caps(RIG_MODEL_DUMMY);
+-        if (serialSource == nullptr || icomSource == nullptr || slowSource == nullptr) return false;
++        auto handshakeSource = rig_get_caps(RIG_MODEL_TS590S);
++        if (serialSource == nullptr || icomSource == nullptr || slowSource == nullptr ||
++            handshakeSource == nullptr) return false;
+ 
+         slowCaps = *slowSource;
+         slowCaps.rig_model = RIG_MAKE_MODEL(RIG_DUMMY, 97);
+@@ -221,8 +227,17 @@ struct SettingsProbe
+             return realIcomCleanup != nullptr ? realIcomCleanup(rig) : RIG_OK;
+         };
+ 
++        handshakeCaps = *handshakeSource;
++        handshakeCaps.rig_model = RIG_MAKE_MODEL(RIG_KENWOOD, 97);
++        handshakeCaps.model_name = "FreeDV Test Radio";
++        realHandshakeCleanup = handshakeCaps.rig_cleanup;
++        handshakeCaps.rig_cleanup = [](RIG* rig) -> int {
++            capture(rig);
++            return realHandshakeCleanup != nullptr ? realHandshakeCleanup(rig) : RIG_OK;
++        };
++
+         if (rig_register(&serialCaps) != RIG_OK || rig_register(&icomCaps) != RIG_OK ||
+-            rig_register(&slowCaps) != RIG_OK) 
++            rig_register(&slowCaps) != RIG_OK || rig_register(&handshakeCaps) != RIG_OK) 
+         {
+             return false;
+         }
+@@ -230,6 +245,7 @@ struct SettingsProbe
+ 
+         HamlibRigControllerTestAccess::addRadio(&serialCaps);
+         HamlibRigControllerTestAccess::addRadio(&icomCaps);
++        HamlibRigControllerTestAccess::addRadio(&handshakeCaps);
+         return true;
+     }
+ 
+@@ -238,7 +254,7 @@ struct SettingsProbe
+         captured.clear();
+         for (auto name : { 
+             "rig_pathname", "serial_speed", "ptt_type", "ptt_pathname", "ptt_share", 
+-            "rts_state", "dtr_state", "civaddr" })
++            "rts_state", "dtr_state", "civaddr", "serial_handshake" })
+         {
+             std::string value;
+             if (read(rig, name, value)) captured[name] = value;
+@@ -386,8 +402,8 @@ struct Fixture
+         HamlibRigController::PttType pttType = HamlibRigController::PTT_VIA_CAT,
+         bool restoreOnDisconnect = false, bool freqOnly = false, std::string const& serialPort = "",
+         int serialRate = 0, int civHex = 0, std::string const& pttSerialPort = "",
+-        bool forceRtsOn = false, bool forceDtrOn = false)
+-        : controllerStorage(rigName, serialPort, serialRate, civHex, pttType, pttSerialPort, restoreOnDisconnect, freqOnly, forceRtsOn, forceDtrOn)
++        bool forceRtsOn = false, bool forceDtrOn = false, std::string const& serialHandshake = HamlibRigController::SERIAL_HANDSHAKE_DEFAULT)
++        : controllerStorage(rigName, serialPort, serialRate, civHex, pttType, pttSerialPort, restoreOnDisconnect, freqOnly, forceRtsOn, forceDtrOn, serialHandshake)
+         , controller(*controllerStorage)
+     {
+         RadioFaults::clearAll();
+@@ -677,6 +693,33 @@ bool canReconnectAfterDisconnecting()
+         f.numDisconnects == 1 && f.controller.isConnected() && f.errors.empty();
+ }
+ 
++// The last reference to a controller is usually dropped on a shutdown thread
++// (MainFrame::closeRigControllers_()), by which time the object its handlers
++// name may already be gone. The disconnection a controller makes while it's
++// being destroyed must not be reported to those handlers.
++bool destroyingAConnectedControllerReportsNothing()
++{
++    // What the controller reports after the application has let go of it,
++    // which is what mustn't happen: in FreeDV these handlers name MainFrame,
++    // which can be gone while a shutdown thread finishes the teardown.
++    int numReportsAfterHandover = 0;
++
++    {
++        Fixture f;
++
++        // Registered before connecting, as the application does: the
++        // controller's own thread is what runs these.
++        f.controller.onRigDisconnected += [&](IRigController*) { numReportsAfterHandover++; };
++
++        if (!f.connect()) return false;
++
++        // ~Fixture runs at the end of this block, destroying the controller
++        // while it's still connected, which disconnects it on its own thread.
++    }
++
++    return numReportsAfterHandover == 0;
++}
++
+ bool reportsErrorForUnknownRig()
+ {
+     Fixture f("Not A Real Radio");
+@@ -1535,11 +1578,12 @@ bool modeChangeSurvivesFailedFrequencyResend()
+ SettingsProbe::Settings settingsGivenToHamlib(
+     HamlibRigController::PttType pttType = HamlibRigController::PTT_VIA_CAT, int serialRate = 0, 
+     std::string const& pttSerialPort = "", bool forceRtsOn = false, bool forceDtrOn = false, 
+-    std::string const& rigName = SettingsProbe::SERIAL_RIG_NAME, int civHex = 0)
++    std::string const& rigName = SettingsProbe::SERIAL_RIG_NAME, int civHex = 0,
++    std::string const& serialHandshake = HamlibRigController::SERIAL_HANDSHAKE_DEFAULT)
+ {
+     SettingsProbe::captured.clear();
+ 
+-    Fixture f(rigName, pttType, false, false, SettingsProbe::SERIAL_PORT, serialRate, civHex, pttSerialPort, forceRtsOn, forceDtrOn);
++    Fixture f(rigName, pttType, false, false, SettingsProbe::SERIAL_PORT, serialRate, civHex, pttSerialPort, forceRtsOn, forceDtrOn, serialHandshake);
+     f.controller.connect();
+     f.waitFor([&]() { return !f.errors.empty(); });
+     f.waitUntilIdle();
+@@ -1631,6 +1675,46 @@ bool forcesControlLinesOnWhenAsked()
+         hasSetting(both, "rts_state", "ON") && hasSetting(both, "dtr_state", "ON");
+ }
+ 
++// Radios whose USB-to-serial interface has no RTS/CTS lines hang waiting for
++// CTS when Hamlib's own choice for the model is hardware flow control, so
++// there has to be a way of asking for another (issue #1692).
++bool passesSerialHandshakeToHamlib()
++{
++    // Hamlib gives this Kenwood model hardware flow control of its own accord.
++    auto kenwoodDefaults = settingsGivenToHamlib(
++        HamlibRigController::PTT_VIA_CAT, 0, "", false, false, SettingsProbe::HANDSHAKE_RIG_NAME);
++    auto withoutHandshake = settingsGivenToHamlib(
++        HamlibRigController::PTT_VIA_CAT, 0, "", false, false, SettingsProbe::HANDSHAKE_RIG_NAME, 0, "None");
++    auto withSoftwareHandshake = settingsGivenToHamlib(
++        HamlibRigController::PTT_VIA_CAT, 0, "", false, false, SettingsProbe::HANDSHAKE_RIG_NAME, 0, "XONXOFF");
++    // A radio Hamlib gives no flow control to, asked for nothing in particular.
++    auto yaesuDefaults = settingsGivenToHamlib();
++
++    return
++        hasSetting(kenwoodDefaults, "serial_handshake", "Hardware") &&
++        hasSetting(withoutHandshake, "serial_handshake", "None") &&
++        hasSetting(withSoftwareHandshake, "serial_handshake", "XONXOFF") &&
++        hasSetting(yaesuDefaults, "serial_handshake", "None");
++}
++
++// The drop downs save what Hamlib is given, not their (translated) labels.
++bool mapsSerialHandshakeChoicesToValues()
++{
++    bool result = true;
++    const char* expected[] = { "Default", "None", "Hardware", "XONXOFF" };
++    for (int index = 0; index < 4; index++)
++    {
++        result &= HamlibRigController::SerialHandshakeValue(index) == expected[index];
++        result &= HamlibRigController::SerialHandshakeIndex(expected[index]) == index;
++    }
++    // Anything else is Default.
++    result &= HamlibRigController::SerialHandshakeValue(-1) == "Default";
++    result &= HamlibRigController::SerialHandshakeValue(4) == "Default";
++    result &= HamlibRigController::SerialHandshakeIndex("Ingen") == 0;
++    result &= HamlibRigController::SerialHandshakeIndex("") == 0;
++    return result;
++}
++
+ bool passesCivAddressToIcomRadios()
+ {
+     auto settings = settingsGivenToHamlib(
+@@ -2042,6 +2126,7 @@ int main()
+     executeTestCase("connectsAndReportsCurrentFrequency", connectsAndReportsCurrentFrequency);
+     executeTestCase("disconnects", disconnects);
+     executeTestCase("canReconnectAfterDisconnecting", canReconnectAfterDisconnecting);
++    executeTestCase("destroyingAConnectedControllerReportsNothing", destroyingAConnectedControllerReportsNothing);
+     executeTestCase("reportsErrorForUnknownRig", reportsErrorForUnknownRig);
+     executeTestCase("reportsErrorWhenAlreadyConnected", reportsErrorWhenAlreadyConnected);
+     executeTestCase("setsFrequencyAndMode", setsFrequencyAndMode);
+@@ -2089,6 +2174,8 @@ int main()
+     executeTestCase("sharesSerialPortWhenKeyingWithControlLines", sharesSerialPortWhenKeyingWithControlLines);
+     executeTestCase("usesSeparatePttPortOnlyForControlLines", usesSeparatePttPortOnlyForControlLines);
+     executeTestCase("forcesControlLinesOnWhenAsked", forcesControlLinesOnWhenAsked);
++    executeTestCase("passesSerialHandshakeToHamlib", passesSerialHandshakeToHamlib);
++    executeTestCase("mapsSerialHandshakeChoicesToValues", mapsSerialHandshakeChoicesToValues);
+     executeTestCase("passesCivAddressToIcomRadios", passesCivAddressToIcomRadios);
+     executeTestCase("limitsTimeToWaitForRadio", limitsTimeToWaitForRadio);
+     executeTestCase("destroysCleanlyWhileConnected", destroysCleanlyWhileConnected);
+diff --git a/src/rig_control/test/SerialPortRigControllerTest.cpp b/src/rig_control/test/SerialPortRigControllerTest.cpp
+index bc3459af5..00e5dbcaf 100644
+--- a/src/rig_control/test/SerialPortRigControllerTest.cpp
++++ b/src/rig_control/test/SerialPortRigControllerTest.cpp
+@@ -467,6 +467,40 @@ bool outputDestroysCleanlyWhileConnected()
+     return true;
+ }
+ 
++// A PTT controller is destroyed on a shutdown thread too, after the
++// application object its handlers name may be gone: unkeying and
++// disconnecting on the way out must not be reported to those handlers.
++bool outputDestroyingAConnectedControllerReportsNothing()
++{
++    std::atomic<int> numReportsAfterHandover{0};
++
++    // Set once the test is done with the controller; opening the port is
++    // allowed to report its PTT state, what must stay quiet is the teardown.
++    std::atomic<bool> handedOver{false};
++
++    {
++        PttOutput f;
++
++        // Registered before connecting, as the application does: the
++        // controller's own thread is what runs these.
++        f.controller.onPttChange += [&](IRigPttController*, bool) {
++            if (handedOver.load(std::memory_order_relaxed)) numReportsAfterHandover++;
++        };
++        f.controller.onRigDisconnected += [&](IRigController*) {
++            if (handedOver.load(std::memory_order_relaxed)) numReportsAfterHandover++;
++        };
++
++        if (!f.connect()) return false;
++        if (!f.events.waitFor([&]() { return !f.events.pttChanges.empty(); })) return false;
++
++        handedOver.store(true, std::memory_order_relaxed);
++        // ~PttOutput runs at the end of this block, destroying the controller
++        // while it's still connected.
++    }
++
++    return numReportsAfterHandover.load() == 0;
++}
++
+ // A controller for a port that was never opened. Its control-line helpers
+ // must do nothing at all rather than touch a handle that isn't there.
+ struct UnopenedLineController : public SerialPortOutRigController
+@@ -765,6 +799,7 @@ int main()
+     executeTestCase("outputDisconnects", outputDisconnects);
+     executeTestCase("outputDisconnectWithoutConnectingIsHarmless", outputDisconnectWithoutConnectingIsHarmless);
+     executeTestCase("outputDestroysCleanlyWhileConnected", outputDestroysCleanlyWhileConnected);
++    executeTestCase("outputDestroyingAConnectedControllerReportsNothing", outputDestroyingAConnectedControllerReportsNothing);
+     executeTestCase("outputIgnoresControlLinesWhilePortUnopened", outputIgnoresControlLinesWhilePortUnopened);
+     executeTestCase("inputReportsStateOnConnecting (CTS means transmit)", []() { return inputReportsStateOnConnecting(true); });
+     executeTestCase("inputReportsStateOnConnecting (CTS means receive)", []() { return inputReportsStateOnConnecting(false); });
+diff --git a/src/test_agent.cpp b/src/test_agent.cpp
+index 1b1ecc2ec..7fbbf21a8 100644
+--- a/src/test_agent.cpp
++++ b/src/test_agent.cpp
+@@ -2074,6 +2074,7 @@ void TestAgent::commandGetState_(yyjson_val* id)
+     yyjson_mut_obj_add_uint(doc, rigControl, "hamlibSerialRate", rigConfig.hamlibSerialRate.get());
+     yyjson_mut_obj_add_uint(doc, rigControl, "hamlibPTTType", rigConfig.hamlibPTTType.get());
+     AddString_(doc, rigControl, "hamlibPttSerialPort", rigConfig.hamlibPttSerialPort.get());
++    AddString_(doc, rigControl, "hamlibSerialHandshake", rigConfig.hamlibSerialHandshake.get());
+     yyjson_mut_obj_add_bool(doc, rigControl, "hamlibUseAnalogModes", rigConfig.hamlibUseAnalogModes.get());
+     yyjson_mut_obj_add_bool(doc, rigControl, "useSerialPTT", rigConfig.useSerialPTT.get());
+     AddString_(doc, rigControl, "serialPTTPort", rigConfig.serialPTTPort.get());
+diff --git a/src/util.cpp b/src/util.cpp
+index 9a8aabeb3..9d80e9b0f 100644
+--- a/src/util.cpp
++++ b/src/util.cpp
+@@ -238,17 +238,21 @@ void MainFrame::OpenSerialPort(void)
+                     wxGetApp().appConfiguration.rigControlConfiguration.serialPTTUseDTR,
+                     wxGetApp().appConfiguration.rigControlConfiguration.serialPTTPolarityDTR);
+             
+-            pttController->onRigError += [&](IRigController*, std::string const& err) {
+-                CallAfter([&, err]() 
+-                {
+-                    // TRANSLATORS: %s is the error message returned by the operating system.
+-                    wxString fullErrMsg = wxString::Format(_("Couldn't open serial port for PTT output: %s"), wxString::FromUTF8(err.c_str()));
+-                    wxMessageBox(fullErrMsg, _("Error"), wxOK | wxICON_ERROR, this);
++            // (Each through rigCallbackGate_, as the controller can outlive us.)
++            auto gate = rigCallbackGate_;
++            pttController->onRigError += [this, gate](IRigController*, std::string const& err) {
++                gate->run([&]() {
++                    CallAfter([&, err]() 
++                    {
++                        // TRANSLATORS: %s is the error message returned by the operating system.
++                        wxString fullErrMsg = wxString::Format(_("Couldn't open serial port for PTT output: %s"), wxString::FromUTF8(err.c_str()));
++                        wxMessageBox(fullErrMsg, _("Error"), wxOK | wxICON_ERROR, this);
++                    });
+                 });
+             };
+ 
+-            pttController->onPttChange += [&](IRigPttController*, bool state) {
+-                onRigPttChange_(state);
++            pttController->onPttChange += [this, gate](IRigPttController*, bool state) {
++                gate->run([&]() { onRigPttChange_(state); });
+             };
+ 
+             // Publish once wired, before connecting (as OpenHamlibRig()
+@@ -276,25 +280,31 @@ void MainFrame::OpenPTTInPort(void)
+                 (const char*)pttInPortName.ToUTF8(),
+                 wxGetApp().appConfiguration.rigControlConfiguration.serialPTTInputPolarityCTS);
+             
+-            pttInPort->onRigError += [&](IRigController*, std::string const& err)
++            // (Each through rigCallbackGate_, as the port can outlive us.)
++            auto gate = rigCallbackGate_;
++            pttInPort->onRigError += [this, gate](IRigController*, std::string const& err)
+             {
+-                CallAfter([&, err]() 
+-                {
+-                    // TRANSLATORS: %s is the error message returned by the operating system.
+-                    wxString fullErr = wxString::Format(_("Couldn't open PTT input port: %s"), wxString::FromUTF8(err.c_str()));
+-                    wxMessageBox(fullErr, _("Error"), wxOK | wxICON_ERROR, this);
++                gate->run([&]() {
++                    CallAfter([&, err]() 
++                    {
++                        // TRANSLATORS: %s is the error message returned by the operating system.
++                        wxString fullErr = wxString::Format(_("Couldn't open PTT input port: %s"), wxString::FromUTF8(err.c_str()));
++                        wxMessageBox(fullErr, _("Error"), wxOK | wxICON_ERROR, this);
++                    });
+                 });
+             };
+ 
+-            pttInPort->onPttChange += [&](IRigController*, bool pttState)
++            pttInPort->onPttChange += [this, gate](IRigController*, bool pttState)
+             {
+                 log_info("PTT input state is now %d", pttState);
+-                GetEventHandler()->CallAfter([this, pttState]() {
+-                    if (pttState != m_btnTogPTT->GetValue())
+-                    {
+-                        m_btnTogPTT->SetValue(pttState);                        
+-                        togglePTT(); 
+-                    }
++                gate->run([&]() {
++                    GetEventHandler()->CallAfter([this, pttState]() {
++                        if (pttState != m_btnTogPTT->GetValue())
++                        {
++                            m_btnTogPTT->SetValue(pttState);                        
++                            togglePTT(); 
++                        }
++                    });
+                 });
+             };
+ 
+diff --git a/test/gui/test_settings.py b/test/gui/test_settings.py
+index 2a78ce426..68c01b48b 100644
+--- a/test/gui/test_settings.py
++++ b/test/gui/test_settings.py
+@@ -503,7 +503,7 @@ def find_rig(app, rig):
+     return rig
+ 
+ 
+-HAMLIB_CONTROLS = ["cbRigName", "cbSerialPort", "cbSerialRate", "cbPttMethod"]
++HAMLIB_CONTROLS = ["cbRigName", "cbSerialPort", "cbSerialRate", "cbSerialHandshake", "cbPttMethod"]
+ SERIAL_PTT_CONTROLS = ["cbCtlDevicePath", "rbUseRTS", "ckRTSPos", "rbUseDTR", "ckDTRPos"]
+ PTT_INPUT_CONTROLS = ["cbCtlDevicePathPttIn", "ckCTSPos"]
+ 
+@@ -563,6 +563,13 @@ def test_radio():
+         check_values(app, {"cbPttSerialPort": "/dev/ttyFreeDVTest1"})
+         set_value(app, "ckForceRTSOn", True)
+ 
++        # Flow control: what Hamlib is asked for, with "Default" meaning the
++        # radio's own (some radios' USB interfaces have no RTS/CTS to wait for).
++        check_equal([item["label"] for item in app.get(name("cbSerialHandshake"))["items"]],
++                    ["Default", "None", "Hardware", "XONXOFF"], "Serial handshake choices")
++        check_values(app, {"cbSerialHandshake": "Default"})
++        set_value(app, "cbSerialHandshake", "None")
++
+         # Hamlib and serial port PTT can't both be used...
+         set_value(app, "ckUseSerialPTT", True)
+         check_values(app, {"ckUseHamlibPTT": False})
+@@ -615,6 +622,7 @@ def test_radio():
+             "tcIcomCIVHex": "94", "cbPttMethod": "RTS", "cbPttSerialPort": "/dev/ttyFreeDVTest1",
+             "ckForceRTSOn": True, "ckForceDTROn": False, "ckUseSerialPTT": False,
+             "ckUsePTTInput": True, "cbCtlDevicePathPttIn": "/dev/ttyFreeDVTest3", "ckCTSPos": True,
++            "cbSerialHandshake": "None",
+         }
+         check_values(app, hamlib_values)
+         press_apply(app)
+@@ -622,6 +630,7 @@ def test_radio():
+             "/Hamlib/UseForPTT": 1, "/Hamlib/RigNameStr": icom, "/Hamlib/SerialPort": "/dev/ttyFreeDVTest2",
+             "/Hamlib/SerialRate": 19200, "/Hamlib/IcomCIVHex": 0x94, "/Hamlib/PttType": PTT_VIA_RTS,
+             "/Hamlib/PttSerialPort": "/dev/ttyFreeDVTest1", "/Hamlib/ForceRTSOn": 1, "/Hamlib/ForceDTROn": 0,
++            "/Hamlib/SerialHandshake": "None",
+             "/Rig/UseSerialPTT": 0, "/Rig/UseSerialPTTInput": 1, "/Rig/PttInPort": "/dev/ttyFreeDVTest3",
+             "/Rig/CTSPolarity": 1,
+         })
+@@ -906,7 +915,7 @@ def test_frequency_list():
+         for button, expected in zip(buttons, [add, remove]):
+             check_equal(app.get(name(button))["enabled"], expected, button + " enabled")
+ 
+-    settings = {"/Reporting/FrequencyList": "3.625000,7.177000,14.236000"}
++    settings = {"/Reporting/FrequencyListShifted3kHz": "3.625000,7.177000,14.236000"}
+     with freedvtest.start(settings=settings) as app:
+         open_settings(app, "Rig Control")
+         check_equal(frequencies(app), ["3.6250", "7.1770", "14.2360"], "Frequencies listed")
+@@ -1025,7 +1034,7 @@ def test_frequency_list():
+ 
+     # What's read as the window is first built: the units of the frequency
+     # list, and which waterfall colours were chosen.
+-    with freedvtest.start(settings={"/Reporting/FrequencyList": "3.625000,14.236000",
++    with freedvtest.start(settings={"/Reporting/FrequencyListShifted3kHz": "3.625000,14.236000",
+                                     "/Reporting/FrequencyAsKHz": True,
+                                     "/Waterfall/Color": 2}) as app:
+         open_settings(app, "Rig Control")
+@@ -1040,14 +1049,16 @@ def test_frequency_list():
+     # An entry an older version left in the configuration that the list could
+     # only show as no frequency at all ("0.0000", which nothing can select to
+     # remove) isn't listed, here or in the main window, and is gone once the
+-    # list is saved again.
++    # list is saved again. (An older version saved the list under the old
++    # name, so it's saved again under the new one; the old entry is left
++    # unread.)
+     with freedvtest.start(settings={"/Reporting/FrequencyList": "0.000000,0.000040,14.236000"}) as app:
+         open_settings(app, "Rig Control")
+         check_equal(frequencies(app), ["14.2360"], "Frequencies listed")
+         press_ok(app)
+         check_equal([item["label"] for item in app.get("main.lbReportFrequencies")["items"]],
+                     ["14.2360"], "Frequencies offered in the main window")
+-        check_saved(app, {"/Reporting/FrequencyList": "14.236000"})
++        check_saved(app, {"/Reporting/FrequencyListShifted3kHz": "14.236000"})
+         quit_and_check_log(app)
+ 
+ 
+@@ -1071,7 +1082,7 @@ def test_frequency_list_from_main_window():
+     def list_shown(app):
+         return app.get("main.lbReportFrequencies")["shown"]
+ 
+-    settings = {"/Reporting/FrequencyList": "3.625000,7.177000,14.236000",
++    settings = {"/Reporting/FrequencyListShifted3kHz": "3.625000,7.177000,14.236000",
+                 "/Reporting/Frequency": "14236000"}
+     with freedvtest.start(settings=settings) as app:
+         check_equal(offered(app), ["3.6250", "7.1770", "14.2360"], "Frequencies offered")
+@@ -1193,7 +1204,7 @@ def test_frequency_list_from_main_window():
+ 
+     # In kHz mode, the box and the list show the list's frequencies in kHz,
+     # to one decimal place, and the box is read as kHz too.
+-    settings = {"/Reporting/FrequencyList": "3.6,14.2", "/Reporting/FrequencyAsKHz": True,
++    settings = {"/Reporting/FrequencyListShifted3kHz": "3.6,14.2", "/Reporting/FrequencyAsKHz": True,
+                 "/Reporting/Frequency": "14200000"}
+     with freedvtest.start(settings=settings) as app:
+         check_equal(offered(app), ["3600.0", "14200.0"], "Frequencies offered in kHz")
+diff --git a/test/gui/test_setup_wizard.py b/test/gui/test_setup_wizard.py
+index 1a054eb18..86badbf4c 100644
+--- a/test/gui/test_setup_wizard.py
++++ b/test/gui/test_setup_wizard.py
+@@ -33,7 +33,7 @@ MICROPHONE_IN = VirtualAudioDevices.input_name(MICROPHONE)
+ 
+ # The controls on the Radio Control page that belong to each way of keying
+ # the radio.
+-HAMLIB_CONTROLS = ["cbRigName", "cbSerialPort", "cbSerialRate", "cbPttMethod"]
++HAMLIB_CONTROLS = ["cbRigName", "cbSerialPort", "cbSerialRate", "cbSerialHandshake", "cbPttMethod"]
+ SERIAL_PTT_CONTROLS = ["cbCtlDevicePath", "rbUseRTS", "ckRTSPos", "rbUseDTR", "ckDTRPos"]
+ 
+ # Values of the Hamlib "PTT uses" setting.
+@@ -687,6 +687,13 @@ def test_radio_control():
+         app.set_value("wizard.cbRigName", rig)
+         check_values(app, {"cbSerialRate": "19200"})
+ 
++        # Flow control: what Hamlib is asked for, with "Default" meaning the
++        # radio's own (some radios' USB interfaces have no RTS/CTS to wait for).
++        check_equal([item["label"] for item in app.get("wizard.cbSerialHandshake")["items"]],
++                    ["Default", "None", "Hardware", "XONXOFF"], "Serial handshake choices")
++        check_values(app, {"cbSerialHandshake": "Default"})
++        app.set_value("wizard.cbSerialHandshake", "None")
++
+         # Serial devices can be typed in as well as chosen.
+         app.set_value("wizard.cbSerialPort", "/dev/ttyFreeDVTest0")
+         app.set_value("wizard.cbPttSerialPort", "/dev/ttyFreeDVTest1")
+@@ -714,6 +721,7 @@ def test_radio_control():
+             "cbSerialRate": "19200",
+             "cbPttMethod": "RTS",
+             "cbPttSerialPort": "/dev/ttyFreeDVTest1",
++            "cbSerialHandshake": "None",
+             "ckUseAnalogModes": True,
+             "ckSerialPTT": False,
+         }
+@@ -726,6 +734,7 @@ def test_radio_control():
+             "hamlibSerialRate": 19200,
+             "hamlibPTTType": PTT_VIA_RTS,
+             "hamlibPttSerialPort": "/dev/ttyFreeDVTest1",
++            "hamlibSerialHandshake": "None",
+             "hamlibUseAnalogModes": True,
+             "useSerialPTT": False,
+         })
+@@ -1168,6 +1177,7 @@ def test_import():
+                 Rig=rig,
+                 CATSerialPort="/dev/ttyFreeDVTest0",
+                 CATSerialRate="19200",
++                CATHandshake=r"@Variant(\0\0\0\x7f\0\0\0\x1eTransceiverFactory::Handshake\0\0\0\0\x11handshake_none\0)",
+                 PTTMethod=r"@Variant(\0\0\0\x7f\0\0\0\x1eTransceiverFactory::PTTMethod\0\0\0\0\x11PTT_method_RTS\0)",
+                 PTTport="/dev/ttyFreeDVTest1",
+                 DataMode=r"@Variant(\0\0\0\x7f\0\0\0\x1dTransceiverFactory::DataMode\0\0\0\0\x0edata_mode_USB\0)")
+@@ -1186,6 +1196,7 @@ def test_import():
+                 "cbRigName": rig,
+                 "cbSerialPort": "/dev/ttyFreeDVTest0",
+                 "cbSerialRate": "19200",
++                "cbSerialHandshake": "None",
+                 "cbPttMethod": "RTS",
+                 "cbPttSerialPort": "/dev/ttyFreeDVTest1",
+                 "ckUseAnalogModes": True,
+@@ -1198,6 +1209,16 @@ def test_import():
+                                                   "txtCallsign", "txtGridSquare"], True)
+             check_enabled(app, SERIAL_PTT_CONTROLS, False)
+ 
++            # WSJT-X's other handshakes, unwrapped this time (as with
++            # PTTMethod, Qt writes either form).
++            for wsjtx_handshake, handshake in (("handshake_XonXoff", "XONXOFF"),
++                                               ("handshake_hardware", "Hardware"),
++                                               ("handshake_default", "Default")):
++                write_wsjtx_settings(Rig=rig, CATSerialPort="/dev/ttyFreeDVTest0",
++                                     CATHandshake=wsjtx_handshake)
++                app.click("wizard.btnImport")
++                check_values(app, {"cbSerialHandshake": handshake})
++
+             # A radio controlled over the network, keyed by CAT with its
+             # audio going in through the data port. WSJT-X leaves the address
+             # blank to mean Hamlib's default.
+@@ -1206,6 +1227,7 @@ def test_import():
+                 CATNetworkPort="",
+                 CATSerialPort="/dev/ttyFreeDVTest0",
+                 CATSerialRate="19200",
++                CATHandshake="handshake_hardware",
+                 PTTMethod="PTT_method_CAT",
+                 PTTport="CAT",
+                 TXAudioSource="TX_audio_source_rear",
+@@ -1219,6 +1241,8 @@ def test_import():
+                 "ckHamlib": True,
+                 "cbRigName": network_rig,
+                 "cbSerialRate": "default",
++                # (Like the serial port's speed, its handshake isn't used.)
++                "cbSerialHandshake": "Default",
+                 "cbPttMethod": "CAT via Data port",
+                 "cbPttSerialPort": "",
+                 "ckUseAnalogModes": False,
