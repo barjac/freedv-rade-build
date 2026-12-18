@@ -1438,6 +1438,13 @@ if (( fastupdt == 1 )) || (( update == 1 )) || (( backup == 1 )) || (( restore =
                     && ! { (( ${#prbranches[@]} == 0 )) && (( ${#patches[@]} == 0 )) && [[ -z "$cname" ]]; } \
                     && confirm "\nSave this build configuration as a reusable profile?" "[N/y]" "yY" "nN"; then
                     read -rp "Description: " _profile_desc
+                    # '|' separates a profile's fields, so one in the
+                    # description would shift the rest along (the patches
+                    # then load as the commit).
+                    while [[ "$_profile_desc" == *"|"* ]]; do
+                        echo "A description can't contain '|'."
+                        read -r -e -i "${_profile_desc//|//}" -p "Description: " _profile_desc
+                    done
                     if [[ -n "$_profile_desc" ]]; then
                         printf '%s | %s | %s | %s\n' "$_profile_desc" "${prbranches[*]}" "${patches[*]}" "$cname" \
                             >> "/home/${user}/freedv-rade-build/.profiles"
