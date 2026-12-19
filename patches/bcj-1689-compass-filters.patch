@@ -1,0 +1,739 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 43f0765c9..cb53380d4 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -925,7 +925,7 @@ endforeach(scenario)
+ # These also need a window manager to be running and, other than live_view
+ # (which is skipped if the public FreeDV Reporter server can't be reached), the
+ # Python packages listed in test/gui/freedvtest/reporter.py.
+-foreach(scenario live_view stations sorting sorted_updates updates_while_sorted display_options damaged_layout sort_every_column centre_frequency_column tied_and_missing_times band_filter column_filters numeric_filters idle_filter columns status_message status_message_flags text_filters filter_sets filter_editor filter_save_as filter_conflicts filter_several_values filter_files filter_upgrade saved_filters selection qsy qsy_with_radio row_actions selected_row_then_removed turn_off off_at_start settings_while_running new_callsign refused_callsign window window_position connection_burst frequency_in_khz sideband sideband_follow sideband_manual sideband_analog)
++foreach(scenario live_view stations sorting sorted_updates updates_while_sorted display_options damaged_layout sort_every_column centre_frequency_column tied_and_missing_times band_filter column_filters numeric_filters compass_filters idle_filter columns status_message status_message_flags text_filters filter_sets filter_editor filter_save_as filter_conflicts filter_several_values filter_files filter_upgrade saved_filters selection qsy qsy_with_radio row_actions selected_row_then_removed turn_off off_at_start settings_while_running new_callsign refused_callsign window window_position connection_burst frequency_in_khz sideband sideband_follow sideband_manual sideband_analog)
+     add_test(NAME gui_reporter_${scenario}
+              COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/test/gui/test_reporter.py ${scenario})
+     set_tests_properties(gui_reporter_${scenario} PROPERTIES LABELS gui SKIP_RETURN_CODE 77)
+diff --git a/USER_MANUAL.md b/USER_MANUAL.md
+index ceed3f611..bed387d23 100644
+--- a/USER_MANUAL.md
++++ b/USER_MANUAL.md
+@@ -553,6 +553,10 @@ type the value shows how many stations it would leave, so a 0 shows straight awa
+   contain" or "does not start with", only if none of them does. A "/" is part of a callsign, as in M0/G4MKT.
+ * **Choosing from a list:** for the status, mode and version, the box also lists what the stations have now. Choosing a
+   mode adds it to those already there.
++* **Headings as compass points:** while the Hdg column shows compass points (N, NNE, NE...), its menu offers "Is"
++  and "Is not" with compass points, rather than comparisons in degrees. Several can be given, e.g. "Is NE ENE E". A
++  station matches if its heading is shown as one of them. Stations with no heading are only listed by "Is not".
++  Filters in degrees keep working whichever the column shows, and a Saved Filter can have either.
+ * **Idle** is in the Last TX heading's menu. It's the time since a station last transmitted or, if it hasn't yet, since
+   it connected. "Idle less than 30 minutes" hides stations that have been idle for longer.
+ 
+diff --git a/src/gui/dialogs/dlg_reporter_filters.cpp b/src/gui/dialogs/dlg_reporter_filters.cpp
+index accb027cd..c6d3caf0a 100644
+--- a/src/gui/dialogs/dlg_reporter_filters.cpp
++++ b/src/gui/dialogs/dlg_reporter_filters.cpp
+@@ -229,7 +229,7 @@ ReporterFilterEditor::ReporterFilterEditor(wxWindow* parent, ReporterFilter::Nam
+     {
+         rows_.push_back({condition.field, condition.op,
+                          ReporterFilter::ToDisplayValue(condition.field, condition.value, metricDistances_,
+-                                                        frequencyInKhz_), wxEmptyString});
++                                                        frequencyInKhz_, condition.op), wxEmptyString});
+     }
+     if (rows_.empty())
+     {
+@@ -372,7 +372,16 @@ void ReporterFilterEditor::rebuildRows_()
+             selectRow_(index);
+             auto ops = opsFor_(rows_[index]);
+             int selection = rowControls_[index].op->GetSelection();
+-            if (selection >= 0 && selection < (int)ops.size()) rows_[index].op = ops[selection];
++            if (selection >= 0 && selection < (int)ops.size())
++            {
++                // Degrees and compass points mean different things.
++                auto& row = rows_[index];
++                if (ReporterFilter::IsCompass(row.field, ops[selection]) != ReporterFilter::IsCompass(row.field, row.op))
++                {
++                    row.shown.Clear();
++                }
++                row.op = ops[selection];
++            }
+             refreshRow_(index);
+             updateState_();
+         });
+@@ -391,7 +400,7 @@ void ReporterFilterEditor::rebuildRows_()
+             // added to them rather than replacing them. (The text may or may
+             // not have been changed to it already.)
+             auto& row = rows_[index];
+-            if (!ReporterFilter::AllowsSeveralValues(row.field)) return;
++            if (!ReporterFilter::AllowsSeveralValues(row.field, row.op)) return;
+             wxString chosen = rowControls_[index].value->GetStringSelection();
+             wxString before = row.shown == chosen ? row.before : row.shown;
+             ReporterFilter::Condition existing {row.field, row.op, before};
+@@ -524,12 +533,19 @@ void ReporterFilterEditor::refreshRow_(int index)
+             controls.value->Append(value);
+         }
+     }
++    else if (ReporterFilter::IsCompass(row.field, row.op))
++    {
++        for (auto& point : ReporterFilter::CompassPoints())
++        {
++            controls.value->Append(point);
++        }
++    }
+     controls.value->ChangeValue(shown);
+ 
+     // (Clearing the list may have reported the text as changed, to nothing.)
+     rows_[index].shown = shown;
+     controls.value->Enable(ReporterFilter::NeedsValue(row.op));
+-    controls.unit->SetLabel(ReporterFilter::UnitLabel(row.field, metricDistances_, frequencyInKhz_));
++    controls.unit->SetLabel(ReporterFilter::UnitLabel(row.field, metricDistances_, frequencyInKhz_, row.op));
+ }
+ 
+ bool ReporterFilterEditor::isIncomplete_(RowState const& row)
+@@ -549,7 +565,7 @@ bool ReporterFilterEditor::rowCondition_(RowState const& row, ReporterFilter::Co
+     }
+     return !isIncomplete_(row) &&
+            ReporterFilter::FromDisplayValue(row.field, row.shown, metricDistances_, frequencyInKhz_,
+-                                            condition.value) &&
++                                            condition.value, row.op) &&
+            ReporterFilter::IsUsable(condition);
+ }
+ 
+@@ -571,9 +587,12 @@ void ReporterFilterEditor::updateState_()
+         wxString tip;
+         if (rowInvalid)
+         {
+-            tip = _("This needs to be a number (0 or more for minutes).");
++            tip = ReporterFilter::IsCompass(rows_[index].field, rows_[index].op) ?
++                _("This needs compass points, e.g. N, NE or SSW.") :
++                _("This needs to be a number (0 or more for minutes).");
+         }
+-        else if (ReporterFilter::AllowsSeveralValues(rows_[index].field) && ReporterFilter::NeedsValue(rows_[index].op))
++        else if (ReporterFilter::AllowsSeveralValues(rows_[index].field, rows_[index].op) &&
++                 ReporterFilter::NeedsValue(rows_[index].op))
+         {
+             tip = _("Separate several values with spaces.");
+         }
+diff --git a/src/gui/dialogs/freedv_reporter.cpp b/src/gui/dialogs/freedv_reporter.cpp
+index 5fe9cd3b6..bcec6b7e5 100644
+--- a/src/gui/dialogs/freedv_reporter.cpp
++++ b/src/gui/dialogs/freedv_reporter.cpp
+@@ -3023,9 +3023,10 @@ wxString FreeDVReporterDialog::describeCondition_(ReporterFilter::Condition cons
+     if (!ReporterFilter::NeedsValue(condition.op)) return text;
+ 
+     wxString value = ReporterFilter::ToDisplayValue(condition.field, condition.value, config.useMetricDistances,
+-                                                    config.reportingFrequencyAsKhz);
++                                                    config.reportingFrequencyAsKhz, condition.op);
+     if (ReporterFilter::IsCallsign(condition.field)) value.MakeUpper();
+     if (value.IsEmpty()) value = "\"\"";
++    if (ReporterFilter::IsCompass(condition.field, condition.op)) return text + " " + value;
+ 
+     // Abbreviated units go straight after the number (1000km); words don't
+     // (10 minutes).
+@@ -3057,7 +3058,7 @@ void FreeDVReporterDialog::addQuickCondition_(ReporterFilter::Field field, Repor
+     auto removed = removedQuickValues_.find({field, op});
+     if (removed != removedQuickValues_.end())
+     {
+-        value = ReporterFilter::ToDisplayValue(field, removed->second, metric, khz);
++        value = ReporterFilter::ToDisplayValue(field, removed->second, metric, khz, op);
+     }
+     else if (field == ReporterFilter::Field::IDLE)
+     {
+@@ -3072,18 +3073,23 @@ void FreeDVReporterDialog::addQuickCondition_(ReporterFilter::Field field, Repor
+     {
+         choices = m->currentValues(field);
+     }
++    else if (ReporterFilter::IsCompass(field, op))
++    {
++        choices = ReporterFilter::CompassPoints();
++    }
++    bool several = ReporterFilter::AllowsSeveralValues(field, op);
+     while (true)
+     {
+         if (ReporterFilter::NeedsValue(op))
+         {
+             wxString prompt = _("Enter value for Quick Filter:");
+-            wxString unit = ReporterFilter::UnitLabel(field, metric, khz);
++            wxString unit = ReporterFilter::UnitLabel(field, metric, khz, op);
+             if (!unit.IsEmpty())
+             {
+                 // TRANSLATORS: %s is a unit, e.g. "km" or "minutes".
+                 prompt = wxString::Format(_("Enter value for Quick Filter (%s):"), unit);
+             }
+-            if (ReporterFilter::AllowsSeveralValues(field))
++            if (several)
+             {
+                 prompt += "\n" + wxString(_("Separate several values with spaces."));
+             }
+@@ -3101,7 +3107,7 @@ void FreeDVReporterDialog::addQuickCondition_(ReporterFilter::Field field, Repor
+                                                                             std::pair<int, int>& counts) {
+                 ReporterFilter::Condition typed {field, op, wxEmptyString};
+                 wxString entered = ReporterFilter::IsCallsign(field) ? shown.Upper() : shown;
+-                if (!ReporterFilter::FromDisplayValue(field, entered, metric, khz, typed.value) ||
++                if (!ReporterFilter::FromDisplayValue(field, entered, metric, khz, typed.value, op) ||
+                     !ReporterFilter::IsUsable(typed))
+                 {
+                     return false;
+@@ -3115,14 +3121,16 @@ void FreeDVReporterDialog::addQuickCondition_(ReporterFilter::Field field, Repor
+             };
+ 
+             QuickFilterValueDialog dlg(this, prompt, value, ReporterFilter::IsCallsign(field), choices,
+-                                       ReporterFilter::AllowsSeveralValues(field), countShown);
++                                       several, countShown);
+             if (dlg.ShowModal() != wxID_OK) return;
+             value = dlg.getValue();
+             if (ReporterFilter::IsCallsign(field)) value.MakeUpper();
+-            if (!ReporterFilter::FromDisplayValue(field, value, metric, khz, condition.value) ||
++            if (!ReporterFilter::FromDisplayValue(field, value, metric, khz, condition.value, op) ||
+                 !ReporterFilter::IsUsable(condition))
+             {
+-                wxMessageBox(_("This column's filter needs a number (0 or more for minutes)."),
++                wxMessageBox(ReporterFilter::IsCompass(field, op) ?
++                                 _("This filter needs compass points, e.g. N, NE or SSW.") :
++                                 _("This column's filter needs a number (0 or more for minutes)."),
+                              _("Quick Filter"), wxOK | wxICON_WARNING, this);
+                 return;
+             }
+@@ -3194,8 +3202,17 @@ void FreeDVReporterDialog::OnColumnHeaderRightClick(wxDataViewEvent& event)
+             else addQuickCondition_(conditionField, op);
+         }, menuItem->GetId());
+     };
++    bool compassShown = wxGetApp().appConfiguration.reportingConfiguration.reportingDirectionAsCardinal;
+     for (auto op : ReporterFilter::OpsFor(field))
+     {
++        // Headings in what the column shows: degrees or compass points (and
++        // the other kind only if one's set, so that it can be removed).
++        bool isSet = std::any_of(conditions.begin(), conditions.end(),
++                                 [&](ReporterFilter::Condition const& c) { return c.field == field && c.op == op; });
++        if (field == ReporterFilter::Field::HEADING && ReporterFilter::IsCompass(field, op) != compassShown && !isSet)
++        {
++            continue;
++        }
+         addComparison(field, op, wxGetTranslation(ReporterFilter::OpLabel(op)));
+     }
+     if (field == ReporterFilter::ColumnOf(ReporterFilter::Field::IDLE))
+@@ -3929,7 +3946,8 @@ ReporterFilter::Row FreeDVReporterDialog::FreeDVReporterDataModel::filterRow_(Re
+         distanceKm /= 0.621371;
+     }
+     row.number[DISTANCE_COL] = distanceKm;
+-    row.number[HEADING_COL] = data->headingVal;
++    // (Without a heading, it's no number at all, so no compass point either.)
++    row.number[HEADING_COL] = data->heading == parent_->UNKNOWN_STR ? NAN : data->headingVal;
+     row.number[FREQUENCY_COL] = (double)displayedFrequencyHz_(data->frequency);
+     row.number[SNR_COL] = data->snrVal;
+     row.time[LAST_TX_DATE_COL] = data->lastTxDate;
+diff --git a/src/gui/util/GridSquare.cpp b/src/gui/util/GridSquare.cpp
+index 869dc7c35..27326ae77 100644
+--- a/src/gui/util/GridSquare.cpp
++++ b/src/gui/util/GridSquare.cpp
+@@ -154,14 +154,23 @@ double GridSquare::BearingInDegrees(wxString const& gridSquare1, wxString const&
+     return RadiansToDegrees_(radians);
+ }
+ 
+-wxString GridSquare::CardinalDirection(int degrees)
++int GridSquare::CardinalDirectionIndex(int degrees)
++{
++    return static_cast<int>( ( ( degrees / 360.0 ) * NUM_COMPASS_POINTS ) + 0.5 ) % NUM_COMPASS_POINTS;
++}
++
++const char* GridSquare::CompassPointKey(int index)
+ {
+-    int cardinalDirectionNumber( static_cast<int>( ( ( degrees / 360.0 ) * 16 ) + 0.5 )  % 16 );
+     // TRANSLATORS: Compass directions (N = north, NNE = north-northeast, etc.).
+-    const char* const cardinalDirectionTexts[] = {
++    static const char* const cardinalDirectionTexts[NUM_COMPASS_POINTS] = {
+         wxTRANSLATE("N"), wxTRANSLATE("NNE"), wxTRANSLATE("NE"), wxTRANSLATE("ENE"),
+         wxTRANSLATE("E"), wxTRANSLATE("ESE"), wxTRANSLATE("SE"), wxTRANSLATE("SSE"),
+         wxTRANSLATE("S"), wxTRANSLATE("SSW"), wxTRANSLATE("SW"), wxTRANSLATE("WSW"),
+         wxTRANSLATE("W"), wxTRANSLATE("WNW"), wxTRANSLATE("NW"), wxTRANSLATE("NNW") };
+-    return wxGetTranslation(cardinalDirectionTexts[cardinalDirectionNumber]);
++    return (index >= 0 && index < NUM_COMPASS_POINTS) ? cardinalDirectionTexts[index] : "";
++}
++
++wxString GridSquare::CardinalDirection(int degrees)
++{
++    return wxGetTranslation(CompassPointKey(CardinalDirectionIndex(degrees)));
+ }
+diff --git a/src/gui/util/GridSquare.h b/src/gui/util/GridSquare.h
+index a9b1ce03c..3affcb772 100644
+--- a/src/gui/util/GridSquare.h
++++ b/src/gui/util/GridSquare.h
+@@ -43,6 +43,12 @@ namespace GridSquare
+     // Returns the name of the compass point (e.g. "NNE") closest to the
+     // given bearing, which must be between 0 and 360 degrees.
+     wxString CardinalDirection(int degrees);
++
++    // The same as a number, 0 (N) to 15 (NNW), and each one's name: as
++    // above, or untranslated (e.g. for saved filters).
++    constexpr int NUM_COMPASS_POINTS = 16;
++    int CardinalDirectionIndex(int degrees);
++    const char* CompassPointKey(int index);
+ }
+ 
+ #endif // GRID_SQUARE_H
+diff --git a/src/gui/util/ReporterFilter.cpp b/src/gui/util/ReporterFilter.cpp
+index 2b5225cb4..d20fd0ac7 100644
+--- a/src/gui/util/ReporterFilter.cpp
++++ b/src/gui/util/ReporterFilter.cpp
+@@ -22,6 +22,7 @@
+ //=========================================================================
+ 
+ #include "ReporterFilter.h"
++#include "GridSquare.h"
+ 
+ #include <algorithm>
+ #include <cmath>
+@@ -158,6 +159,7 @@ bool isTimeOp(ReporterFilter::Op op)
+ // Whether an op can be used on a field at all.
+ bool opFitsField(ReporterFilter::Op op, ReporterFilter::Field field)
+ {
++    if (ReporterFilter::IsCompass(field, op)) return true;
+     if (field == ReporterFilter::Field::IDLE)
+     {
+         return op == ReporterFilter::Op::LESS_THAN || op == ReporterFilter::Op::MORE_THAN;
+@@ -236,6 +238,34 @@ bool startsWithNumber(const wxString& text)
+ 
+ const char* const EXPORT_HEADER = "FreeDV Reporter Saved Filter 1";
+ 
++// A compass point's number (see GridSquare), from its name, translated or
++// not, in any case; -1 if it isn't one.
++int compassPointIndex(const wxString& name)
++{
++    for (int index = 0; index < GridSquare::NUM_COMPASS_POINTS; index++)
++    {
++        const char* key = GridSquare::CompassPointKey(index);
++        if (name.CmpNoCase(key) == 0 || name.CmpNoCase(wxGetTranslation(key)) == 0) return index;
++    }
++    return -1;
++}
++
++// The compass points a station's heading could be shown as, given compass
++// conditions and those in degrees: one bit each.
++using CompassMask = unsigned int;
++constexpr CompassMask ALL_COMPASS_POINTS = (1u << GridSquare::NUM_COMPASS_POINTS) - 1;
++
++CompassMask compassPointsOf(const ReporterFilter::Condition& condition)
++{
++    CompassMask points = 0;
++    for (auto& value : ReporterFilter::ValuesOf(condition))
++    {
++        int index = compassPointIndex(value);
++        if (index >= 0) points |= 1u << index;
++    }
++    return points;
++}
++
+ } // namespace
+ 
+ ReporterFilter::Kind ReporterFilter::KindOf(Field field)
+@@ -247,6 +277,11 @@ ReporterFilter::Kind ReporterFilter::KindOf(Field field)
+ std::vector<ReporterFilter::Op> ReporterFilter::OpsFor(Field field)
+ {
+     if (field == Field::IDLE) return {Op::LESS_THAN, Op::MORE_THAN};
++    if (field == Field::HEADING)
++    {
++        // In degrees, then in compass points.
++        return {Op::AT_LEAST, Op::MORE_THAN, Op::EQUAL, Op::NOT_EQUAL, Op::LESS_THAN, Op::AT_MOST, Op::IS, Op::IS_NOT};
++    }
+     switch (KindOf(field))
+     {
+         case Kind::NUMBER:
+@@ -262,6 +297,7 @@ std::vector<ReporterFilter::Op> ReporterFilter::OpsFor(Field field)
+ 
+ std::vector<ReporterFilter::Op> ReporterFilter::EditorOpsFor(Field field)
+ {
++    if (field == Field::HEADING) return {Op::LESS_THAN, Op::MORE_THAN, Op::EQUAL, Op::IS, Op::IS_NOT};
+     if (field != Field::IDLE && KindOf(field) == Kind::NUMBER) return {Op::LESS_THAN, Op::MORE_THAN, Op::EQUAL};
+     if (field == Field::STATUS || field == Field::TX_MODE || field == Field::VERSION) return {Op::IS, Op::IS_NOT};
+     return OpsFor(field);
+@@ -310,6 +346,14 @@ bool ReporterFilter::IsUsable(const Condition& condition)
+     if (!opFitsField(condition.op, condition.field)) return false;
+     if (!NeedsValue(condition.op)) return true;
+ 
++    if (IsCompass(condition.field, condition.op))
++    {
++        // Every value a compass point.
++        auto values = ValuesOf(condition);
++        return std::all_of(values.begin(), values.end(),
++                           [](wxString const& value) { return compassPointIndex(value) >= 0; });
++    }
++
+     Kind kind = KindOf(condition.field);
+     if (kind == Kind::NUMBER || kind == Kind::TIME)
+     {
+@@ -327,6 +371,15 @@ bool ReporterFilter::Matches(const Condition& condition, const Row& row, const w
+     int index = static_cast<int>(condition.field);
+     Kind kind = KindOf(condition.field);
+ 
++    if (IsCompass(condition.field, condition.op))
++    {
++        // As the column shows it. (Without a heading, it's none of them.)
++        double degrees = row.number[index];
++        bool among = std::isfinite(degrees) &&
++                     (compassPointsOf(condition) & (1u << GridSquare::CardinalDirectionIndex((int)degrees))) != 0;
++        return condition.op == Op::IS ? among : !among;
++    }
++
+     if (kind == Kind::TIME)
+     {
+         double minutes = 0;
+@@ -388,9 +441,19 @@ bool ReporterFilter::AllowsSeveralValues(Field field)
+            field == Field::TX_MODE;
+ }
+ 
++bool ReporterFilter::AllowsSeveralValues(Field field, Op op)
++{
++    return AllowsSeveralValues(field) || IsCompass(field, op);
++}
++
++bool ReporterFilter::IsCompass(Field field, Op op)
++{
++    return field == Field::HEADING && (op == Op::IS || op == Op::IS_NOT);
++}
++
+ std::vector<wxString> ReporterFilter::ValuesOf(const Condition& condition)
+ {
+-    if (!AllowsSeveralValues(condition.field) || !NeedsValue(condition.op)) return {condition.value};
++    if (!AllowsSeveralValues(condition.field, condition.op) || !NeedsValue(condition.op)) return {condition.value};
+ 
+     std::vector<wxString> values;
+     wxStringTokenizer tokens(condition.value, " ,\t", wxTOKEN_STRTOK);
+@@ -552,6 +615,39 @@ bool textCanMatch(ReporterFilter::Field field, const ReporterFilter::Conditions&
+     return true;
+ }
+ 
++// A heading, which may have conditions both in degrees and in compass
++// points: whether any heading meets those in degrees and is shown as a
++// compass point the others allow. (Tried every tenth of a degree, as a
++// heading is shown by its whole degrees.)
++bool headingCanMatch(const ReporterFilter::Conditions& conditions)
++{
++    CompassMask allowed = ALL_COMPASS_POINTS;
++    ReporterFilter::Conditions inDegrees;
++    for (auto& condition : conditions)
++    {
++        if (!ReporterFilter::IsCompass(condition.field, condition.op))
++        {
++            inDegrees.push_back(condition);
++            continue;
++        }
++        CompassMask points = compassPointsOf(condition);
++        allowed &= condition.op == ReporterFilter::Op::IS ? points : ~points;
++    }
++    if (allowed == 0) return false;
++    if (allowed == ALL_COMPASS_POINTS) return numbersCanMatch(inDegrees);
++
++    ReporterFilter::Row row;
++    int index = static_cast<int>(ReporterFilter::Field::HEADING);
++    for (int tenths = 0; tenths < 3600; tenths++)
++    {
++        double degrees = tenths / 10.0;
++        if ((allowed & (1u << GridSquare::CardinalDirectionIndex((int)degrees))) == 0) continue;
++        row.number[index] = degrees;
++        if (ReporterFilter::MatchesAll(inDegrees, row, wxDateTime::Now())) return true;
++    }
++    return false;
++}
++
+ // The most combinations of several values the conflict check tries: far
+ // more than anyone would type, and quick to try.
+ constexpr size_t MAX_COMBINATIONS_TRIED = 1000;
+@@ -614,7 +710,8 @@ bool ReporterFilter::CanMatch(const Conditions& conditions)
+         }
+         if (forField.empty()) continue;
+ 
+-        bool canMatch = KindOf(field) == Kind::TEXT ? textWithValuesCanMatch(field, forField) :
++        bool canMatch = field == Field::HEADING ? headingCanMatch(forField) :
++                        KindOf(field) == Kind::TEXT ? textWithValuesCanMatch(field, forField) :
+                                                        numbersCanMatch(forField);
+         if (!canMatch) return false;
+     }
+@@ -640,7 +737,7 @@ ReporterFilter::Conditions ReporterFilter::Combine(const Conditions& first, cons
+             if (existing == added) return true;
+             if (existing.field != added.field || existing.op != added.op) return false;
+ 
+-            if (IsNegative(added.op) && AllowsSeveralValues(added.field))
++            if (IsNegative(added.op) && AllowsSeveralValues(added.field, added.op))
+             {
+                 // None of these, and none of those.
+                 auto values = ValuesOf(existing);
+@@ -672,8 +769,20 @@ ReporterFilter::Conditions ReporterFilter::Combine(const Conditions& first, cons
+     return combined;
+ }
+ 
+-wxString ReporterFilter::ToDisplayValue(Field field, const wxString& value, bool metricDistances, bool frequencyInKhz)
++wxString ReporterFilter::ToDisplayValue(Field field, const wxString& value, bool metricDistances, bool frequencyInKhz,
++                                        Op op)
+ {
++    if (IsCompass(field, op))
++    {
++        wxString shown;
++        for (auto& one : ValuesOf({field, op, value}))
++        {
++            int index = compassPointIndex(one);
++            if (!shown.IsEmpty()) shown += " ";
++            shown += index >= 0 ? wxGetTranslation(GridSquare::CompassPointKey(index)) : one;
++        }
++        return shown;
++    }
+     if (KindOf(field) != Kind::NUMBER) return value;
+ 
+     double number = 0;
+@@ -685,8 +794,22 @@ wxString ReporterFilter::ToDisplayValue(Field field, const wxString& value, bool
+ }
+ 
+ bool ReporterFilter::FromDisplayValue(Field field, const wxString& shown, bool metricDistances, bool frequencyInKhz,
+-                                      wxString& value)
++                                      wxString& value, Op op)
+ {
++    if (IsCompass(field, op))
++    {
++        // Saved untranslated, one space apart.
++        value.Clear();
++        for (auto& one : ValuesOf({field, op, shown}))
++        {
++            int index = compassPointIndex(one);
++            if (index < 0) return false;
++            if (!value.IsEmpty()) value += " ";
++            value += GridSquare::CompassPointKey(index);
++        }
++        return !value.IsEmpty();
++    }
++
+     Kind kind = KindOf(field);
+     if (kind == Kind::TEXT)
+     {
+@@ -714,8 +837,9 @@ bool ReporterFilter::FromDisplayValue(Field field, const wxString& shown, bool m
+     return true;
+ }
+ 
+-wxString ReporterFilter::UnitLabel(Field field, bool metricDistances, bool frequencyInKhz)
++wxString ReporterFilter::UnitLabel(Field field, bool metricDistances, bool frequencyInKhz, Op op)
+ {
++    if (IsCompass(field, op)) return _("compass points");
+     switch (field)
+     {
+         case Field::DISTANCE: return metricDistances ? _("km") : _("miles");
+@@ -729,6 +853,16 @@ wxString ReporterFilter::UnitLabel(Field field, bool metricDistances, bool frequ
+     }
+ }
+ 
++std::vector<wxString> ReporterFilter::CompassPoints()
++{
++    std::vector<wxString> points;
++    for (int index = 0; index < GridSquare::NUM_COMPASS_POINTS; index++)
++    {
++        points.push_back(wxGetTranslation(GridSquare::CompassPointKey(index)));
++    }
++    return points;
++}
++
+ wxString ReporterFilter::Serialize(const Condition& condition)
+ {
+     auto info = opInfo(condition.op);
+diff --git a/src/gui/util/ReporterFilter.h b/src/gui/util/ReporterFilter.h
+index 2b0129b14..6836a742b 100644
+--- a/src/gui/util/ReporterFilter.h
++++ b/src/gui/util/ReporterFilter.h
+@@ -152,6 +152,17 @@ public:
+     // "is not", "does not contain" and "does not start with", if none does.
+     static bool AllowsSeveralValues(Field field);
+ 
++    // The same for a particular op: as above, and compass points too.
++    static bool AllowsSeveralValues(Field field, Op op);
++
++    // Whether a condition is about compass points (e.g. heading "is" NE)
++    // rather than degrees. Its value is one or more compass points, saved
++    // untranslated (N, NNE ... NNW); a station matches "is" if its heading
++    // is shown as any of them, as the Hdg column shows it in compass points,
++    // and "is not" if as none of them. A station without a heading meets
++    // only "is not".
++    static bool IsCompass(Field field, Op op);
++
+     // A condition's values: several, if its field allows them, else just
+     // the one.
+     static std::vector<wxString> ValuesOf(const Condition& condition);
+@@ -199,11 +210,16 @@ public:
+     // What the window shows for a value in fixed units, and back: the
+     // distance in km or miles, the frequency in kHz or MHz. Anything else is
+     // unchanged. FromDisplayValue() returns false if a number was needed and
+-    // the text isn't one.
+-    static wxString ToDisplayValue(Field field, const wxString& value, bool metricDistances, bool frequencyInKhz);
++    // the text isn't one. With a compass op (see IsCompass()), the values are
++    // compass points: shown translated, typed translated or not.
++    static wxString ToDisplayValue(Field field, const wxString& value, bool metricDistances, bool frequencyInKhz,
++                                   Op op = Op::EQUAL);
+     static bool FromDisplayValue(Field field, const wxString& shown, bool metricDistances, bool frequencyInKhz,
+-                                 wxString& value);
+-    static wxString UnitLabel(Field field, bool metricDistances, bool frequencyInKhz);
++                                 wxString& value, Op op = Op::EQUAL);
++    static wxString UnitLabel(Field field, bool metricDistances, bool frequencyInKhz, Op op = Op::EQUAL);
++
++    // The compass points, translated, to choose from.
++    static std::vector<wxString> CompassPoints();
+ 
+     // Saving: one condition as "field|op|value".
+     static wxString Serialize(const Condition& condition);
+diff --git a/src/gui/util/test/ReporterFilterTest.cpp b/src/gui/util/test/ReporterFilterTest.cpp
+index 3ff457adc..b1d4177e9 100644
+--- a/src/gui/util/test/ReporterFilterTest.cpp
++++ b/src/gui/util/test/ReporterFilterTest.cpp
+@@ -1,3 +1,4 @@
++#include <cmath>
+ #include <iostream>
+ #include <string>
+ 
+@@ -471,6 +472,67 @@ bool combinesFilters()
+     return result;
+ }
+ 
++// Headings as compass points, as the Hdg column can show them.
++bool matchesCompassPoints()
++{
++    bool result = true;
++
++    // 45 degrees is NE; it's NE from 34 to 56 (whole degrees, as shown).
++    result &= matches({Field::HEADING, Op::IS, "NE"}, true);
++    result &= matches({Field::HEADING, Op::IS, "N E"}, false);
++    result &= matches({Field::HEADING, Op::IS, "NNE NE ENE"}, true);
++    result &= matches({Field::HEADING, Op::IS_NOT, "NE"}, false);
++    result &= matches({Field::HEADING, Op::IS_NOT, "N S"}, true);
++    auto at = [](double degrees) {
++        auto row = station();
++        row.number[(int)Field::HEADING] = degrees;
++        return row;
++    };
++    result &= matches({Field::HEADING, Op::IS, "NE"}, false, at(33.9));
++    result &= matches({Field::HEADING, Op::IS, "NE"}, true, at(34));
++    result &= matches({Field::HEADING, Op::IS, "NE"}, true, at(56.9));
++    result &= matches({Field::HEADING, Op::IS, "N"}, true, at(355));
++    result &= matches({Field::HEADING, Op::IS, "N"}, true, at(5));
++
++    // Without a heading, it's none of them.
++    result &= matches({Field::HEADING, Op::IS, "N"}, false, at(NAN));
++    result &= matches({Field::HEADING, Op::IS_NOT, "N"}, true, at(NAN));
++
++    // Only compass points will do; any case is read, and saved as untranslated capitals.
++    result &= ReporterFilter::IsUsable({Field::HEADING, Op::IS, "ne ssw"});
++    result &= !ReporterFilter::IsUsable({Field::HEADING, Op::IS, "45"});
++    result &= !ReporterFilter::IsUsable({Field::HEADING, Op::IS, "NE up"});
++    wxString value;
++    result &= ReporterFilter::FromDisplayValue(Field::HEADING, " ne,  ssw ", true, false, value, Op::IS) &&
++              value == "NE SSW";
++    result &= !ReporterFilter::FromDisplayValue(Field::HEADING, "45", true, false, value, Op::IS);
++    result &= ReporterFilter::ToDisplayValue(Field::HEADING, "NE SSW", true, false, Op::IS) == "NE SSW";
++    result &= ReporterFilter::AllowsSeveralValues(Field::HEADING, Op::IS);
++    result &= !ReporterFilter::AllowsSeveralValues(Field::HEADING, Op::LESS_THAN);
++
++    // Degrees are as they were.
++    result &= ReporterFilter::FromDisplayValue(Field::HEADING, "45", true, false, value) && value == "45";
++
++    // Saved and read back.
++    Condition parsed;
++    result &= ReporterFilter::Parse("heading|is|NE SSW", parsed) &&
++              parsed == Condition({Field::HEADING, Op::IS, "NE SSW"});
++
++    // What can't match: compass points that leave none, or none within the degrees.
++    result &= canMatch({{Field::HEADING, Op::IS, "N NE"}, {Field::HEADING, Op::IS, "NE E"}}, true);
++    result &= canMatch({{Field::HEADING, Op::IS, "N"}, {Field::HEADING, Op::IS, "S"}}, false);
++    result &= canMatch({{Field::HEADING, Op::IS, "N"}, {Field::HEADING, Op::IS_NOT, "N"}}, false);
++    result &= canMatch({{Field::HEADING, Op::IS, "NE"}, {Field::HEADING, Op::LESS_THAN, "40"}}, true);
++    result &= canMatch({{Field::HEADING, Op::IS, "NE"}, {Field::HEADING, Op::MORE_THAN, "90"}}, false);
++    result &= canMatch({{Field::HEADING, Op::IS, "N"}, {Field::HEADING, Op::MORE_THAN, "350"}}, true);
++    result &= ReporterFilter::Conflict({{Field::HEADING, Op::IS, "S"}}, {{Field::HEADING, Op::LESS_THAN, "90"}});
++
++    // None of these, and none of those.
++    result &= ReporterFilter::Combine({{Field::HEADING, Op::IS_NOT, "N"}}, {{Field::HEADING, Op::IS_NOT, "S n"}}) ==
++              ReporterFilter::Conditions({{Field::HEADING, Op::IS_NOT, "N S"}});
++    return result;
++}
++
+ } // namespace
+ 
+ int main()
+@@ -497,6 +559,7 @@ int main()
+     executeTestCase("findsConditionsThatCantBothMatch", findsConditionsThatCantBothMatch);
+     executeTestCase("findsConflictsBetweenFilters", findsConflictsBetweenFilters);
+     executeTestCase("combinesFilters", combinesFilters);
++    executeTestCase("matchesCompassPoints", matchesCompassPoints);
+ 
+     return testResult();
+ }
+diff --git a/test/gui/test_reporter.py b/test/gui/test_reporter.py
+index 5a4e39d86..82ffcb887 100644
+--- a/test/gui/test_reporter.py
++++ b/test/gui/test_reporter.py
+@@ -3265,6 +3265,68 @@ def test_filter_upgrade():
+             shutil.rmtree(config_dir, ignore_errors=True)
+ 
+ 
++def test_compass_filters():
++    """Filtering the Hdg column by compass points while it shows them, rather
++    than by degrees."""
++    with ReporterServer() as server:
++        server.station("K1ABC", "FN42").set_frequency(14236000)
++        server.station("VK5DGR", "PF95").set_frequency(7177000)
++        server.station("W6XYZ", "DM13").set_frequency(28330000)
++        everyone = ["VK5DGR", "K1ABC", "W6XYZ"]
++
++        def labels(app):
++            return [item["label"] for item in app.column_context_menu(LIST, HEADING)]
++
++        def set_filter(app, operator, value):
++            app.column_context_menu(LIST, HEADING, choose=operator)
++            app.wait_for_window("@Quick Filter")
++            app.set_value("quickFilter.value", value)
++            app.click("@Quick Filter/OK")
++            app.wait_for_window_closed("@Quick Filter")
++            app.activate("reporter")
++
++        # In degrees, the column offers only comparisons of numbers.
++        with freedvtest.start(settings=reporter_settings(server.hostname)) as app:
++            open_reporter(app)
++            wait_for_callsigns(app, everyone)
++            check("<  (Less than)" in labels(app) and "Is" not in labels(app), "Menu in degrees: %r" % labels(app))
++            quit_and_check_log(app)
++
++        settings = reporter_settings(server.hostname, **{"/Reporting/DirectionAsCardinal": True})
++        with freedvtest.start(settings=settings) as app:
++            open_reporter(app)
++            wait_for_callsigns(app, everyone)
++            check(["Is", "Is not"] == [label for label in labels(app) if label.startswith("Is")] and
++                  "<  (Less than)" not in labels(app), "Menu in compass points: %r" % labels(app))
++            shown = {row[CALLSIGN]: row[HEADING] for row in app.rows(LIST)}
++            check(len(set(shown.values())) == 3, "Headings: %r" % shown)
++
++            # Each station by its compass point, in any case, then all but it.
++            for callsign, point in shown.items():
++                set_filter(app, "Is", point.lower())
++                wait_for_callsigns(app, [callsign])
++                app.column_context_menu(LIST, HEADING, choose="Is")  # unticked
++                wait_for_callsigns(app, everyone)
++                set_filter(app, "Is not", point)
++                wait_for_callsigns(app, [other for other in everyone if other != callsign])
++                app.column_context_menu(LIST, HEADING, choose=REMOVE_COLUMN)
++                wait_for_callsigns(app, everyone)
++
++            # Several at once.
++            set_filter(app, "Is", shown["K1ABC"] + " " + shown["W6XYZ"])
++            wait_for_callsigns(app, ["K1ABC", "W6XYZ"])
++            app.column_context_menu(LIST, HEADING, choose=REMOVE_COLUMN)
++            wait_for_callsigns(app, everyone)
++
++            # Degrees aren't compass points.
++            set_filter(app, "Is", "45")
++            messages = [box["message"] for box in app.message_boxes(clear=True)]
++            check(len(messages) == 1 and "compass points" in messages[0], "Messages displayed: %r" % messages)
++            time.sleep(1)
++            check_equal(callsigns(app), everyone, "Callsigns listed after degrees")
++            quit_and_check_log(app)
++
++
+ def test_numeric_filters():
+     """Filtering by the columns that hold numbers, with each comparison."""
+     with ReporterServer() as server:
+@@ -4528,6 +4590,7 @@ SCENARIOS = {
+     "centre_frequency_column": test_centre_frequency_column,
+     "tied_and_missing_times": test_tied_and_missing_times,
+     "numeric_filters": test_numeric_filters,
++    "compass_filters": test_compass_filters,
+     "dark_appearance": test_dark_appearance,
+     "status_message_flags": test_status_message_flags,
+     "text_filters": test_text_filters,
