@@ -1,0 +1,238 @@
+diff --git a/USER_MANUAL.md b/USER_MANUAL.md
+index 0609493df..5b9c91dba 100644
+--- a/USER_MANUAL.md
++++ b/USER_MANUAL.md
+@@ -569,8 +569,10 @@ While there's a Quick Filter:
+ * **Turning it off and on:** click the **QF** (Quick Filter) button next to the SF button. Its funnel is filled
+   amber while there's a Quick Filter, and the button is amber while it's on. Off, every station shows again but the Quick Filter is kept, and its headings' funnels turn grey, so you
+   can briefly see what it's hiding. Changing it from a heading turns it back on.
+-* **Removing or changing one condition:** the ones that are set are ticked in the heading's menu. Choose it again to
+-  untick it, which removes it. To change its value, tick it once more: the box opens with the value it had.
++* **Changing or removing one condition:** the ones that are set are ticked in the heading's menu. Choose one again and
++  the box opens with its value, to change it, or to remove the condition with **Remove**. **Cancel** leaves it as it
++  was. A condition with no value, such as "Starts with a number", is removed straight away. Added again later, a
++  removed condition starts with the value it had.
+ * **Remove this column from Quick Filter**, in a heading's menu, removes everything set on that column.
+ * **Clear all columns from Quick Filter**, in any heading's menu, removes all of it.
+ 
+diff --git a/src/gui/dialogs/dlg_reporter_filters.cpp b/src/gui/dialogs/dlg_reporter_filters.cpp
+index c6d3caf0a..741c241a4 100644
+--- a/src/gui/dialogs/dlg_reporter_filters.cpp
++++ b/src/gui/dialogs/dlg_reporter_filters.cpp
+@@ -670,7 +670,7 @@ void ReporterFilterEditor::apply_()
+ 
+ QuickFilterValueDialog::QuickFilterValueDialog(wxWindow* parent, wxString const& prompt, wxString const& value,
+                                                bool upperCase, std::vector<wxString> const& choices,
+-                                               bool severalValues, CountShown countShown)
++                                               bool severalValues, CountShown countShown, bool removable)
+     : wxDialog(parent, wxID_ANY, _("Quick Filter"), wxDefaultPosition, wxDefaultSize,
+                wxDEFAULT_DIALOG_STYLE)
+     , countShown_(std::move(countShown))
+@@ -714,7 +714,19 @@ QuickFilterValueDialog::QuickFilterValueDialog(wxWindow* parent, wxString const&
+     count_->SetName("quickFilter.count");
+     sizer->Add(count_, 0, wxEXPAND | wxALL, FromDIP(10));
+ 
+-    sizer->Add(CreateStdDialogButtonSizer(wxOK | wxCANCEL), 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(10));
++    auto buttons = new wxBoxSizer(wxHORIZONTAL);
++    if (removable)
++    {
++        // (Away from OK, on the other side.)
++        auto remove = new wxButton(this, wxID_DELETE, _("Remove"));
++        remove->SetName("quickFilter.remove");
++        remove->SetToolTip(_("Removes this condition from the Quick Filter."));
++        remove->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { EndModal(wxID_DELETE); });
++        buttons->Add(remove, 0, wxALIGN_CENTER_VERTICAL);
++    }
++    buttons->AddStretchSpacer();
++    buttons->Add(CreateStdDialogButtonSizer(wxOK | wxCANCEL), 0, wxALIGN_CENTER_VERTICAL);
++    sizer->Add(buttons, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(10));
+     SetSizerAndFit(sizer);
+     CentreOnParent();
+ 
+diff --git a/src/gui/dialogs/dlg_reporter_filters.h b/src/gui/dialogs/dlg_reporter_filters.h
+index 963ce6da9..80a10bfb0 100644
+--- a/src/gui/dialogs/dlg_reporter_filters.h
++++ b/src/gui/dialogs/dlg_reporter_filters.h
+@@ -159,9 +159,11 @@ public:
+ 
+     // If there are choices, they're listed as well as being able to type a
+     // value. Choosing one replaces what's there or, if there can be several,
+-    // is added to it.
++    // is added to it. With removable, there's also a Remove button, which
++    // ends it with wxID_DELETE.
+     QuickFilterValueDialog(wxWindow* parent, wxString const& prompt, wxString const& value, bool upperCase,
+-                           std::vector<wxString> const& choices, bool severalValues, CountShown countShown);
++                           std::vector<wxString> const& choices, bool severalValues, CountShown countShown,
++                           bool removable = false);
+ 
+     wxString getValue() const;
+ 
+diff --git a/src/gui/dialogs/freedv_reporter.cpp b/src/gui/dialogs/freedv_reporter.cpp
+index e5b8d1d53..4aa7ff80e 100644
+--- a/src/gui/dialogs/freedv_reporter.cpp
++++ b/src/gui/dialogs/freedv_reporter.cpp
+@@ -2655,7 +2655,7 @@ wxString FreeDVReporterDialog::describeCondition_(ReporterFilter::Condition cons
+     return text + " " + value;
+ }
+ 
+-void FreeDVReporterDialog::addQuickCondition_(ReporterFilter::Field field, ReporterFilter::Op op)
++void FreeDVReporterDialog::addQuickCondition_(ReporterFilter::Field field, ReporterFilter::Op op, int replacing)
+ {
+     bool metric = wxGetApp().appConfiguration.reportingConfiguration.useMetricDistances;
+     bool khz = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
+@@ -2663,16 +2663,23 @@ void FreeDVReporterDialog::addQuickCondition_(ReporterFilter::Field field, Repor
+     auto existing = m->getQuickFilterConditions();
+     ReporterFilter::Condition condition {field, op, wxEmptyString};
+ 
+-    auto withCondition = [existing](ReporterFilter::Condition const& added) {
++    if (replacing >= (int)existing.size()) replacing = -1;
++    auto withCondition = [existing, replacing](ReporterFilter::Condition const& added) {
+         auto result = existing;
+-        result.push_back(added);
++        if (replacing >= 0) result[replacing] = added;
++        else result.push_back(added);
+         return result;
+     };
+ 
+-    // What it was when last unticked, to put back or change.
++    // What it is now, if it's being changed, or what it was when last
++    // removed, to put back or change.
+     wxString value;
+     auto removed = removedQuickValues_.find({field, op});
+-    if (removed != removedQuickValues_.end())
++    if (replacing >= 0)
++    {
++        value = ReporterFilter::ToDisplayValue(field, existing[replacing].value, metric, khz, op);
++    }
++    else if (removed != removedQuickValues_.end())
+     {
+         value = ReporterFilter::ToDisplayValue(field, removed->second, metric, khz, op);
+     }
+@@ -2737,8 +2744,14 @@ void FreeDVReporterDialog::addQuickCondition_(ReporterFilter::Field field, Repor
+             };
+ 
+             QuickFilterValueDialog dlg(this, prompt, value, ReporterFilter::IsCallsign(field), choices,
+-                                       several, countShown);
+-            if (dlg.ShowModal() != wxID_OK) return;
++                                       several, countShown, replacing >= 0);
++            int answer = dlg.ShowModal();
++            if (answer == wxID_DELETE)
++            {
++                removeQuickCondition_(replacing);
++                return;
++            }
++            if (answer != wxID_OK) return;
+             value = dlg.getValue();
+             if (ReporterFilter::IsCallsign(field)) value.MakeUpper();
+             if (!ReporterFilter::FromDisplayValue(field, value, metric, khz, condition.value, op) ||
+@@ -2814,8 +2827,11 @@ void FreeDVReporterDialog::OnColumnHeaderRightClick(wxDataViewEvent& event)
+         auto menuItem = menu.Append(wxID_ANY, label, wxEmptyString, wxITEM_CHECK);
+         menuItem->Check(index != wxNOT_FOUND);
+         menu.Bind(wxEVT_MENU, [this, conditionField, op, index](wxCommandEvent&) {
+-            if (index != wxNOT_FOUND) removeQuickCondition_(index);
+-            else addQuickCondition_(conditionField, op);
++            // A ticked one opens with its value, to change or remove; one
++            // without a value has nothing to change, so is removed.
++            if (index == wxNOT_FOUND) addQuickCondition_(conditionField, op);
++            else if (ReporterFilter::NeedsValue(op)) addQuickCondition_(conditionField, op, index);
++            else removeQuickCondition_(index);
+         }, menuItem->GetId());
+     };
+     bool compassShown = wxGetApp().appConfiguration.reportingConfiguration.reportingDirectionAsCardinal;
+diff --git a/src/gui/dialogs/freedv_reporter.h b/src/gui/dialogs/freedv_reporter.h
+index d097fec97..669c59c88 100644
+--- a/src/gui/dialogs/freedv_reporter.h
++++ b/src/gui/dialogs/freedv_reporter.h
+@@ -637,8 +637,9 @@ class FreeDVReporterDialog : public wxFrame
+ 
+         // Adds a condition to the Quick Filter, asking for its value if it
+         // needs one, and removes one. What a removed one's value was is
+-        // offered if it's added again.
+-        void addQuickCondition_(ReporterFilter::Field field, ReporterFilter::Op op);
++        // offered if it's added again. If replacing is one of its conditions,
++        // that one's value is asked for, to change it (or remove it).
++        void addQuickCondition_(ReporterFilter::Field field, ReporterFilter::Op op, int replacing = -1);
+         void removeQuickCondition_(int index);
+         std::map<std::pair<ReporterFilter::Field, ReporterFilter::Op>, wxString> removedQuickValues_;
+ };
+diff --git a/test/gui/test_reporter.py b/test/gui/test_reporter.py
+index 7e4fe2ea9..003e7bea7 100644
+--- a/test/gui/test_reporter.py
++++ b/test/gui/test_reporter.py
+@@ -620,11 +620,23 @@ def test_column_filters():
+                 check_equal(checked(DISTANCE), [">= (Greater or equal to)", "<  (Less than)"],
+                             "Distance filters in use")
+ 
+-                # Choosing one that's ticked removes just that one. Ticked
+-                # again, it starts with the value it had.
++                # Choosing one that's ticked opens it with its value, to
++                # change or remove; Cancel leaves it. Removing it removes just
++                # that one. Ticked again, it starts with the value it had.
+                 app.column_context_menu(LIST, DISTANCE, choose=">= (Greater or equal to)")
++                app.wait_for_window("@Quick Filter")
++                check_equal(app.get("quickFilter.value")["value"], "4000", "The value it has")
++                app.click("@Quick Filter/Cancel")
++                app.wait_for_window_closed("@Quick Filter")
++                app.activate("reporter")
++                check_equal(checked(DISTANCE), [">= (Greater or equal to)", "<  (Less than)"],
++                            "Distance filters in use after cancelling")
++                app.column_context_menu(LIST, DISTANCE, choose=">= (Greater or equal to)")
++                app.wait_for_window("@Quick Filter")
++                app.click("quickFilter.remove")
++                app.wait_for_window_closed("@Quick Filter")
++                app.activate("reporter")
+                 wait_for_callsigns(app, ["K1ABC", "W6XYZ"])
+-                check(not app.window_exists("@Quick Filter"), "A value was asked for when unticking")
+                 check_equal(checked(DISTANCE), ["<  (Less than)"], "Distance filters in use after removing one")
+                 app.column_context_menu(LIST, DISTANCE, choose=">= (Greater or equal to)")
+                 app.wait_for_window("@Quick Filter")
+@@ -655,7 +667,7 @@ def test_column_filters():
+ 
+                 # Each heading's tooltip says what it's filtered by.
+                 check_heading_tooltips(app, {"Callsign": "Quick Filter: is not VK5DGR",
+-                                             "km": "Quick Filter: at least 4000km, less than 20000km"})
++                                             "km": "Quick Filter: less than 20000km, at least 4000km"})
+ 
+                 # Cancelling leaves things as they were.
+                 app.column_context_menu(LIST, CALLSIGN, choose="Is")
+@@ -2315,10 +2327,7 @@ def item_labels(app, name):
+ 
+ def quick_filter(app, column, comparison, value, existing=None):
+     """Sets a Quick Filter condition from a column's heading. If it's set
+-    already (to existing), it's unticked first."""
+-    if existing is not None:
+-        app.column_context_menu(LIST, column, choose=comparison)
+-        check(not app.window_exists("@Quick Filter"), "A value was asked for when unticking")
++    already (to existing), choosing it opens it with that value."""
+     app.column_context_menu(LIST, column, choose=comparison)
+     app.wait_for_window("@Quick Filter")
+     if existing is not None:
+@@ -2774,10 +2783,13 @@ def test_filter_several_values():
+                 app.activate("reporter")
+                 wait_for(["K1ABC", "W6XYZ"])
+ 
+-                # Choosing it again removes it.
++                # Choosing it again opens it, to change or remove.
+                 app.column_context_menu(LIST, TX_MODE, choose="Is")
++                app.wait_for_window("@Quick Filter")
++                app.click("quickFilter.remove")
++                app.wait_for_window_closed("@Quick Filter")
++                app.activate("reporter")
+                 wait_for(everyone)
+-                check(not app.window_exists("@Quick Filter"), "A value was asked for when unticking")
+                 check_equal(filtered_columns(app), [], "Columns in the Quick Filter after removing it")
+ 
+                 # Statuses too, but there's only one of those.
+@@ -3368,7 +3380,11 @@ def test_compass_filters():
+             for callsign, point in shown.items():
+                 set_filter(app, "Is", point.lower())
+                 wait_for_callsigns(app, [callsign])
+-                app.column_context_menu(LIST, HEADING, choose="Is")  # unticked
++                app.column_context_menu(LIST, HEADING, choose="Is")
++                app.wait_for_window("@Quick Filter")
++                app.click("quickFilter.remove")
++                app.wait_for_window_closed("@Quick Filter")
++                app.activate("reporter")
+                 wait_for_callsigns(app, everyone)
+                 set_filter(app, "Is not", point)
+                 wait_for_callsigns(app, [other for other in everyone if other != callsign])

@@ -1,0 +1,174 @@
+diff --git a/USER_MANUAL.md b/USER_MANUAL.md
+index 5b9c91dba..16137ae9b 100644
+--- a/USER_MANUAL.md
++++ b/USER_MANUAL.md
+@@ -553,9 +553,11 @@ type the value shows how many stations it would leave, so a 0 shows straight awa
+   contain" or "does not start with", only if none of them does. A "/" is part of a callsign, as in M0/G4MKT.
+ * **Choosing from a list:** for the status, mode and version, the box also lists what the stations have now. Choosing a
+   mode adds it to those already there.
+-* **Headings as compass points:** while the Hdg column shows compass points (N, NNE, NE...), its menu offers "Is"
+-  and "Is not" with compass points, rather than comparisons in degrees. Several can be given, e.g. "Is NE ENE E". A
+-  station matches if its heading is shown as one of them. Stations with no heading are only listed by "Is not".
++* **Headings as compass points:** while the Hdg column shows compass points (N, NNE, NE...), its menu offers "Is",
++  "Is not", "Contains" and "Does not contain" with compass points, rather than comparisons in degrees. Several can be
++  given, e.g. "Is NE ENE E": a station matches if its heading is shown as one of them. "Contains E" lists every
++  station with east in its compass point (NNE to SSE). Stations with no heading are only listed by "Is not" and "Does
++  not contain".
+   Filters in degrees keep working whichever the column shows, and a Saved Filter can have either.
+ * **Idle** is in the Last TX heading's menu. It's the time since a station last transmitted or, if it hasn't yet, since
+   it connected. "Idle less than 30 minutes" hides stations that have been idle for longer.
+diff --git a/src/gui/util/ReporterFilter.cpp b/src/gui/util/ReporterFilter.cpp
+index d20fd0ac7..3001a67f2 100644
+--- a/src/gui/util/ReporterFilter.cpp
++++ b/src/gui/util/ReporterFilter.cpp
+@@ -255,13 +255,29 @@ int compassPointIndex(const wxString& name)
+ using CompassMask = unsigned int;
+ constexpr CompassMask ALL_COMPASS_POINTS = (1u << GridSquare::NUM_COMPASS_POINTS) - 1;
+ 
++// The compass points a compass condition is about: those it names for "is"
++// and "is not", or those whose names contain one it names for "contains" and
++// "does not contain" (compared untranslated, so that e.g. "contains E" is
++// every point with east in it, in any language).
+ CompassMask compassPointsOf(const ReporterFilter::Condition& condition)
+ {
++    bool contains = condition.op == ReporterFilter::Op::CONTAINS ||
++                    condition.op == ReporterFilter::Op::DOES_NOT_CONTAIN;
+     CompassMask points = 0;
+     for (auto& value : ReporterFilter::ValuesOf(condition))
+     {
+         int index = compassPointIndex(value);
+-        if (index >= 0) points |= 1u << index;
++        if (index < 0) continue;
++        if (!contains)
++        {
++            points |= 1u << index;
++            continue;
++        }
++        wxString part = GridSquare::CompassPointKey(index);
++        for (int point = 0; point < GridSquare::NUM_COMPASS_POINTS; point++)
++        {
++            if (wxString(GridSquare::CompassPointKey(point)).Contains(part)) points |= 1u << point;
++        }
+     }
+     return points;
+ }
+@@ -280,7 +296,8 @@ std::vector<ReporterFilter::Op> ReporterFilter::OpsFor(Field field)
+     if (field == Field::HEADING)
+     {
+         // In degrees, then in compass points.
+-        return {Op::AT_LEAST, Op::MORE_THAN, Op::EQUAL, Op::NOT_EQUAL, Op::LESS_THAN, Op::AT_MOST, Op::IS, Op::IS_NOT};
++        return {Op::AT_LEAST, Op::MORE_THAN, Op::EQUAL, Op::NOT_EQUAL, Op::LESS_THAN, Op::AT_MOST,
++                Op::IS, Op::IS_NOT, Op::CONTAINS, Op::DOES_NOT_CONTAIN};
+     }
+     switch (KindOf(field))
+     {
+@@ -297,7 +314,10 @@ std::vector<ReporterFilter::Op> ReporterFilter::OpsFor(Field field)
+ 
+ std::vector<ReporterFilter::Op> ReporterFilter::EditorOpsFor(Field field)
+ {
+-    if (field == Field::HEADING) return {Op::LESS_THAN, Op::MORE_THAN, Op::EQUAL, Op::IS, Op::IS_NOT};
++    if (field == Field::HEADING)
++    {
++        return {Op::LESS_THAN, Op::MORE_THAN, Op::EQUAL, Op::IS, Op::IS_NOT, Op::CONTAINS, Op::DOES_NOT_CONTAIN};
++    }
+     if (field != Field::IDLE && KindOf(field) == Kind::NUMBER) return {Op::LESS_THAN, Op::MORE_THAN, Op::EQUAL};
+     if (field == Field::STATUS || field == Field::TX_MODE || field == Field::VERSION) return {Op::IS, Op::IS_NOT};
+     return OpsFor(field);
+@@ -377,7 +397,7 @@ bool ReporterFilter::Matches(const Condition& condition, const Row& row, const w
+         double degrees = row.number[index];
+         bool among = std::isfinite(degrees) &&
+                      (compassPointsOf(condition) & (1u << GridSquare::CardinalDirectionIndex((int)degrees))) != 0;
+-        return condition.op == Op::IS ? among : !among;
++        return IsNegative(condition.op) ? !among : among;
+     }
+ 
+     if (kind == Kind::TIME)
+@@ -448,7 +468,8 @@ bool ReporterFilter::AllowsSeveralValues(Field field, Op op)
+ 
+ bool ReporterFilter::IsCompass(Field field, Op op)
+ {
+-    return field == Field::HEADING && (op == Op::IS || op == Op::IS_NOT);
++    return field == Field::HEADING &&
++           (op == Op::IS || op == Op::IS_NOT || op == Op::CONTAINS || op == Op::DOES_NOT_CONTAIN);
+ }
+ 
+ std::vector<wxString> ReporterFilter::ValuesOf(const Condition& condition)
+@@ -631,7 +652,7 @@ bool headingCanMatch(const ReporterFilter::Conditions& conditions)
+             continue;
+         }
+         CompassMask points = compassPointsOf(condition);
+-        allowed &= condition.op == ReporterFilter::Op::IS ? points : ~points;
++        allowed &= ReporterFilter::IsNegative(condition.op) ? ~points : points;
+     }
+     if (allowed == 0) return false;
+     if (allowed == ALL_COMPASS_POINTS) return numbersCanMatch(inDegrees);
+diff --git a/src/gui/util/ReporterFilter.h b/src/gui/util/ReporterFilter.h
+index 6836a742b..8027a0632 100644
+--- a/src/gui/util/ReporterFilter.h
++++ b/src/gui/util/ReporterFilter.h
+@@ -159,8 +159,10 @@ public:
+     // rather than degrees. Its value is one or more compass points, saved
+     // untranslated (N, NNE ... NNW); a station matches "is" if its heading
+     // is shown as any of them, as the Hdg column shows it in compass points,
+-    // and "is not" if as none of them. A station without a heading meets
+-    // only "is not".
++    // and "contains" if the name it's shown as contains any of them (so
++    // "contains E" is any point with east in it). "Is not" and "does not
++    // contain" match if none does. A station without a heading meets only
++    // those two.
+     static bool IsCompass(Field field, Op op);
+ 
+     // A condition's values: several, if its field allows them, else just
+diff --git a/src/gui/util/test/ReporterFilterTest.cpp b/src/gui/util/test/ReporterFilterTest.cpp
+index b1d4177e9..894eaf193 100644
+--- a/src/gui/util/test/ReporterFilterTest.cpp
++++ b/src/gui/util/test/ReporterFilterTest.cpp
+@@ -494,6 +494,20 @@ bool matchesCompassPoints()
+     result &= matches({Field::HEADING, Op::IS, "N"}, true, at(355));
+     result &= matches({Field::HEADING, Op::IS, "N"}, true, at(5));
+ 
++    // Points with a part of the compass in their names, or none of them.
++    result &= matches({Field::HEADING, Op::CONTAINS, "E"}, true);
++    result &= matches({Field::HEADING, Op::CONTAINS, "S W"}, false);
++    result &= matches({Field::HEADING, Op::DOES_NOT_CONTAIN, "W"}, true);
++    result &= matches({Field::HEADING, Op::DOES_NOT_CONTAIN, "N"}, false);
++    result &= matches({Field::HEADING, Op::CONTAINS, "NE"}, true, at(22.5));     // NNE
++    result &= matches({Field::HEADING, Op::CONTAINS, "NE"}, false, at(90));      // E
++    result &= matches({Field::HEADING, Op::CONTAINS, "E"}, true, at(168));       // SSE
++    result &= matches({Field::HEADING, Op::CONTAINS, "E"}, false, at(170));      // S
++    result &= canMatch({{Field::HEADING, Op::CONTAINS, "E"}, {Field::HEADING, Op::CONTAINS, "W"}}, false);
++    result &= canMatch({{Field::HEADING, Op::CONTAINS, "E"}, {Field::HEADING, Op::CONTAINS, "S"}}, true);
++    result &= canMatch({{Field::HEADING, Op::CONTAINS, "E"}, {Field::HEADING, Op::IS, "SW"}}, false);
++    result &= !ReporterFilter::IsUsable({Field::HEADING, Op::CONTAINS, "X"});
++
+     // Without a heading, it's none of them.
+     result &= matches({Field::HEADING, Op::IS, "N"}, false, at(NAN));
+     result &= matches({Field::HEADING, Op::IS_NOT, "N"}, true, at(NAN));
+diff --git a/test/gui/test_reporter.py b/test/gui/test_reporter.py
+index 003e7bea7..bee2036d5 100644
+--- a/test/gui/test_reporter.py
++++ b/test/gui/test_reporter.py
+@@ -3371,7 +3371,8 @@ def test_compass_filters():
+         with freedvtest.start(settings=settings) as app:
+             open_reporter(app)
+             wait_for_callsigns(app, everyone)
+-            check(["Is", "Is not"] == [label for label in labels(app) if label.startswith("Is")] and
++            check(["Is", "Is not", "Contains", "Does not contain"] ==
++                  [label for label in labels(app) if label.startswith("Is") or "ontain" in label] and
+                   "<  (Less than)" not in labels(app), "Menu in compass points: %r" % labels(app))
+             shown = {row[CALLSIGN]: row[HEADING] for row in app.rows(LIST)}
+             check(len(set(shown.values())) == 3, "Headings: %r" % shown)
+@@ -3391,6 +3392,13 @@ def test_compass_filters():
+                 app.column_context_menu(LIST, HEADING, choose=REMOVE_COLUMN)
+                 wait_for_callsigns(app, everyone)
+ 
++            # Those with a part of the compass in their names.
++            for part in ["N", "E", "S", "W"]:
++                set_filter(app, "Contains", part)
++                wait_for_callsigns(app, [callsign for callsign, point in shown.items() if part in point])
++                app.column_context_menu(LIST, HEADING, choose=REMOVE_COLUMN)
++                wait_for_callsigns(app, everyone)
++
+             # Several at once.
+             set_filter(app, "Is", shown["K1ABC"] + " " + shown["W6XYZ"])
+             wait_for_callsigns(app, ["K1ABC", "W6XYZ"])
