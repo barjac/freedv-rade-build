@@ -1,0 +1,101 @@
+diff --git a/USER_MANUAL.md b/USER_MANUAL.md
+index ae42654c2..9b7f866af 100644
+--- a/USER_MANUAL.md
++++ b/USER_MANUAL.md
+@@ -529,8 +529,10 @@ FreeDV remembers both, and whether each was on, for next time.
+   been applied.)
+ * **Sharing:** Manage Filters->Export... writes a copy of the chosen filter to a file to pass on to others, and
+   Import... copies one in to your Saved Filters (see below for where they're kept), saying where it went. Both start in
+-  your Documents folder, then in the folder you last used. Distances and frequencies in the file are in fixed units, so
+-  it works the same whichever units each station uses.
++  your Documents folder, then in the folder you last used. You can also save a filter file straight into the Saved
++  Filters folder: it's listed under its file name the next time you open the list, or as "Can't use" if it isn't a
++  filter this version can use. Distances and frequencies in the file are in fixed units, so it works the same
++  whichever units each station uses.
+ * **Examples:** FreeDV comes with a few. Manage Filters->Show example filters hides or shows them, and Restore example
+   filters brings back any you've deleted.
+ 
+diff --git a/src/gui/dialogs/freedv_reporter.cpp b/src/gui/dialogs/freedv_reporter.cpp
+index d563bbc77..3a0de5cc8 100644
+--- a/src/gui/dialogs/freedv_reporter.cpp
++++ b/src/gui/dialogs/freedv_reporter.cpp
+@@ -1986,6 +1986,25 @@ void FreeDVReporterDialog::storeQuickFilter_()
+ 
+ void FreeDVReporterDialog::showFilterMenu_()
+ {
++    // The folder's read again, for files added, changed or removed outside
++    // FreeDV, e.g. a filter downloaded straight into it.
++    auto before = activeSavedFilterConditions_();
++    filterStore_->reload();
++    if (!chosenFilter_.IsEmpty() && filterStore_->find(chosenFilter_) == nullptr)
++    {
++        useFilter_(wxString(), false);
++    }
++    else if (activeSavedFilterConditions_() != before)
++    {
++        useFilter_(wxString(chosenFilter_), chosenFilterOn_);
++    }
++    else
++    {
++        // (Only a description may have changed.)
++        updateFilterMenus_();
++        updateFilterToggle_();
++    }
++
+     wxMenu menu;
+     bool showExamples = wxGetApp().appConfiguration.reportingConfiguration.freedvReporterShowExampleFilters;
+     for (auto& filter : filterStore_->getFilters())
+@@ -2015,6 +2034,17 @@ void FreeDVReporterDialog::showFilterMenu_()
+         menu.Append(wxID_ANY, _("(no saved filters)"))->Enable(false);
+     }
+ 
++    // Files in the folder that can't be used, so that one that's been put
++    // there doesn't just seem to be missing. (Why is in the log.)
++    auto& unusable = filterStore_->getUnusableFiles();
++    if (!unusable.empty()) menu.AppendSeparator();
++    for (auto& path : unusable)
++    {
++        // TRANSLATORS: %s is a file's name, e.g. "Yagis.fdvfilter".
++        wxString text = wxString::Format(_("Can't use: %s"), wxFileName(path).GetFullName());
++        menu.Append(wxID_ANY, wxControl::EscapeMnemonics(text))->Enable(false);
++    }
++
+     // Below the button, not under the pointer: there, with a right-click on
+     // X11, GTK closed the menu without choosing the item that was clicked.
+     ShowPopupMenu(m_filterToggle, &menu, BelowButtonMenuPosition(m_filterToggle));
+diff --git a/test/gui/test_reporter.py b/test/gui/test_reporter.py
+index 25686e4ce..0cc9420ca 100644
+--- a/test/gui/test_reporter.py
++++ b/test/gui/test_reporter.py
+@@ -3228,6 +3228,31 @@ def test_filter_files():
+                 check_equal(sorted(os.listdir(used)), ["NET 2.fdvfilter", "Near.fdvfilter", "NoRX.fdvfilter",
+                                                        "TX30.fdvfilter", "uk net.fdvfilter"], "Filter files")
+ 
++                # Files put straight into the folder are seen when the list's
++                # opened: one's listed under its file name, one that can't be
++                # used is shown as such, and the chosen one's changes are used.
++                with open(os.path.join(used, "Dropped.fdvfilter"), "w") as f:
++                    f.write(header + "name=Something else\ncallsign|starts_with|W6\n")
++                with open(os.path.join(used, "Bad.fdvfilter"), "w") as f:
++                    f.write("Net on 3.643 MHz at 1900\n")
++                with open(os.path.join(used, "uk net.fdvfilter"), "w") as f:
++                    f.write(header + "name=uk net\ncallsign|starts_with|W6\n")
++                items = {item["label"]: item for item in app.context_menu("reporter.btnFilter")}
++                check_equal((items["Dropped"]["enabled"], items["Dropped"]["checked"]), (True, False),
++                            "Dropped listed")
++                check_equal(items["Can't use: Bad.fdvfilter"]["enabled"], False, "Bad listed, greyed")
++                check("Something else" not in items, "Listed by its name inside: %r" % list(items))
++                wait_for_callsigns(app, ["W6XYZ"])
++                check_equal(is_chosen(app, "uk net"), True, "The changed filter still chosen")
++
++                # The chosen one's file removed: none's chosen.
++                os.remove(os.path.join(used, "uk net.fdvfilter"))
++                check("uk net" not in saved_filters(app), "Removed filter listed")
++                wait_for_callsigns(app, ["K1ABC", "W6XYZ"])
++                check_filter_button(app, "SF", on=False)
++                for name in ["Dropped.fdvfilter", "Bad.fdvfilter"]:
++                    os.remove(os.path.join(used, name))
++
+                 # Another folder, chosen in Settings, is used straight away;
+                 # nothing's moved to it.
+                 other = os.path.join(folder, "elsewhere")
