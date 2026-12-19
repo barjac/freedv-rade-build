@@ -1,0 +1,65 @@
+diff --git a/src/gui/dialogs/freedv_reporter.cpp b/src/gui/dialogs/freedv_reporter.cpp
+index c793279d5..46663e940 100644
+--- a/src/gui/dialogs/freedv_reporter.cpp
++++ b/src/gui/dialogs/freedv_reporter.cpp
+@@ -2905,6 +2905,24 @@ void FreeDVReporterDialog::OnColumnClick(wxDataViewEvent& event)
+     DeselectItem();
+     event.Skip();
+ 
++    // EXPERIMENT: without the room for the sort arrow, GTK doesn't sort by a
++    // column whose heading's clicked; so it's done here, as GTK's first click
++    // would. (Only ever the first: once it's sorted, it has the room, and GTK
++    // turns it round itself.) wx's "ascending" puts the largest first here,
++    // the opposite of GTK's first click, so it's the other.
++    auto clicked = event.GetDataViewColumn();
++    if (clicked != nullptr && !HasColumnHeaderSortRoom(clicked))
++    {
++        for (unsigned int index = 0; index < m_listSpots->GetColumnCount(); index++)
++        {
++            auto other = m_listSpots->GetColumn(index);
++            if (other != nullptr && other != clicked && other->IsSortKey()) other->UnsetAsSortKey();
++        }
++        clicked->SetSortOrder(false);
++        spotsDataModel_->Resort();
++    }
++    CallAfter([this]() { updateColumnFilterIndicators_(); });
++
+ #if 0
+     auto col = event.GetDataViewColumn();
+     if (col != nullptr)
+diff --git a/src/gui/util/ColumnHeaderTooltip.cpp b/src/gui/util/ColumnHeaderTooltip.cpp
+index e30611790..f847a0a7c 100644
+--- a/src/gui/util/ColumnHeaderTooltip.cpp
++++ b/src/gui/util/ColumnHeaderTooltip.cpp
+@@ -76,6 +76,18 @@ void KeepColumnHeaderSortRoom(wxDataViewColumn* column, bool keep)
+ #endif // defined(__WXGTK__) && defined(HAS_GTK3)
+ }
+ 
++bool HasColumnHeaderSortRoom(wxDataViewColumn* column)
++{
++#if defined(__WXGTK__) && defined(HAS_GTK3)
++    if (column == nullptr) return true;
++    GtkTreeViewColumn* gtkColumn = GTK_TREE_VIEW_COLUMN(column->GetGtkHandle());
++    return gtkColumn == nullptr || gtk_tree_view_column_get_sort_column_id(gtkColumn) >= 0;
++#else
++    (void)column;
++    return true;
++#endif // defined(__WXGTK__) && defined(HAS_GTK3)
++}
++
+ void PlaceColumnHeaderSortArrow(wxDataViewColumn* column, bool before)
+ {
+ #if defined(__WXGTK__) && defined(HAS_GTK3)
+diff --git a/src/gui/util/ColumnHeaderTooltip.h b/src/gui/util/ColumnHeaderTooltip.h
+index 9716b6e55..268e0aaca 100644
+--- a/src/gui/util/ColumnHeaderTooltip.h
++++ b/src/gui/util/ColumnHeaderTooltip.h
+@@ -46,4 +46,8 @@ void PlaceColumnHeaderSortArrow(wxDataViewColumn* column, bool before);
+ // works, as wxWidgets does that itself. Does nothing elsewhere.
+ void KeepColumnHeaderSortRoom(wxDataViewColumn* column, bool keep);
+ 
++// Whether a column has that room (and so GTK sorts by it when its heading's
++// clicked). True elsewhere.
++bool HasColumnHeaderSortRoom(wxDataViewColumn* column);
++
+ #endif // COLUMN_HEADER_TOOLTIP_H
