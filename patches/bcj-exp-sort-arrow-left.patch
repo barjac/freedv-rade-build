@@ -1,0 +1,75 @@
+diff --git a/src/gui/dialogs/freedv_reporter.cpp b/src/gui/dialogs/freedv_reporter.cpp
+index e5b8d1d53..ce2f66a30 100644
+--- a/src/gui/dialogs/freedv_reporter.cpp
++++ b/src/gui/dialogs/freedv_reporter.cpp
+@@ -2556,6 +2556,25 @@ void FreeDVReporterDialog::updateColumnFilterIndicators_()
+     FreeDVReporterDataModel* model = static_cast<FreeDVReporterDataModel*>(spotsDataModel_.get());
+     if (!model) return;
+ 
++    // EXPERIMENT: where the sort arrow goes, by FREEDV_SORT_ARROW: "left"
++    // (the default here), "away" (on the side away from a column's values),
++    // or "gtk" (where GTK puts it).
++    {
++        wxString rule = "left";
++        wxGetEnv("FREEDV_SORT_ARROW", &rule);
++        if (rule != "gtk")
++        {
++            for (unsigned int index = 0; index < m_listSpots->GetColumnCount(); index++)
++            {
++                auto column = m_listSpots->GetColumn(index);
++                if (column == nullptr) continue;
++                bool valuesRight = column->GetRenderer() != nullptr &&
++                                   (column->GetRenderer()->GetAlignment() & wxALIGN_RIGHT) != 0;
++                PlaceColumnHeaderSortArrow(column, rule == "left" || valuesRight);
++            }
++        }
++    }
++
+     // What a column's part of a filter is, in words, e.g. "less than 1000km,
+     // more than 500km".
+     auto describe = [](ReporterFilter::Conditions const& filter, int col) {
+diff --git a/src/gui/util/ColumnHeaderTooltip.cpp b/src/gui/util/ColumnHeaderTooltip.cpp
+index 4dc1c48b8..9c22abcaa 100644
+--- a/src/gui/util/ColumnHeaderTooltip.cpp
++++ b/src/gui/util/ColumnHeaderTooltip.cpp
+@@ -56,6 +56,26 @@ wxString GetColumnHeaderTooltip(wxDataViewColumn* column)
+ #endif // defined(__WXGTK__) && defined(HAS_GTK3)
+ }
+ 
++void PlaceColumnHeaderSortArrow(wxDataViewColumn* column, bool before)
++{
++#if defined(__WXGTK__) && defined(HAS_GTK3)
++    if (column == nullptr) return;
++    GtkTreeViewColumn* gtkColumn = GTK_TREE_VIEW_COLUMN(column->GetGtkHandle());
++    if (gtkColumn == nullptr) return;
++
++    // GTK puts the arrow after the text if the heading's aligned left or
++    // centred (0.5 or less), else before it, and puts it back there whenever
++    // it updates the heading. So a centred one goes a hair right of centre,
++    // which looks the same.
++    float alignment = gtk_tree_view_column_get_alignment(gtkColumn);
++    if (before && alignment <= 0.5f) gtk_tree_view_column_set_alignment(gtkColumn, 0.501f);
++    else if (!before && alignment > 0.5f && alignment < 0.51f) gtk_tree_view_column_set_alignment(gtkColumn, 0.5f);
++#else
++    (void)column;
++    (void)before;
++#endif // defined(__WXGTK__) && defined(HAS_GTK3)
++}
++
+ bool HasColumnHeaderTooltips()
+ {
+ #if defined(__WXGTK__) && defined(HAS_GTK3)
+diff --git a/src/gui/util/ColumnHeaderTooltip.h b/src/gui/util/ColumnHeaderTooltip.h
+index 3c6909475..e0f8f6545 100644
+--- a/src/gui/util/ColumnHeaderTooltip.h
++++ b/src/gui/util/ColumnHeaderTooltip.h
+@@ -35,4 +35,9 @@ wxString GetColumnHeaderTooltip(wxDataViewColumn* column);
+ // development files.
+ bool HasColumnHeaderTooltips();
+ 
++// EXPERIMENT: puts GTK's sort arrow (whose space every sortable column's
++// heading keeps, shown or not) before the heading's text and image, or after
++// them, where GTK puts it. Does nothing elsewhere.
++void PlaceColumnHeaderSortArrow(wxDataViewColumn* column, bool before);
++
+ #endif // COLUMN_HEADER_TOOLTIP_H
