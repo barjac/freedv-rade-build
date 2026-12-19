@@ -1,0 +1,249 @@
+diff --git a/USER_MANUAL.md b/USER_MANUAL.md
+index a99c3986d..ae42654c2 100644
+--- a/USER_MANUAL.md
++++ b/USER_MANUAL.md
+@@ -527,14 +527,16 @@ FreeDV remembers both, and whether each was on, for next time.
+   Delete.
+ * **Seeing the effect:** **Apply** saves the filter and turns it on, leaving the editor open. (Cancel doesn't undo what's
+   been applied.)
+-* **Sharing:** Manage Filters->Export... writes the chosen filter to a file to pass on to others, and Import... reads
+-  one in. Distances and frequencies in the file are in fixed units, so it works the same whichever units each
+-  station uses.
++* **Sharing:** Manage Filters->Export... writes a copy of the chosen filter to a file to pass on to others, and
++  Import... copies one in to your Saved Filters (see below for where they're kept), saying where it went. Both start in
++  your Documents folder, then in the folder you last used. Distances and frequencies in the file are in fixed units, so
++  it works the same whichever units each station uses.
+ * **Examples:** FreeDV comes with a few. Manage Filters->Show example filters hides or shows them, and Restore example
+   filters brings back any you've deleted.
+ 
+-Each Saved Filter is a small file. The folder they're in can be changed in Settings->Edit Settings->Reporting (this
+-doesn't move existing ones).
++Each Saved Filter is a small file, kept in the Saved Filters folder: every filter file in it is listed. The folder
++can be changed in Settings->Edit Settings->Reporting (this doesn't move existing ones). It isn't where Import and Export
++start, as those are for files passed between people.
+ 
+ ### Quick Filters
+ 
+diff --git a/src/config/ReportingConfiguration.cpp b/src/config/ReportingConfiguration.cpp
+index da1f3bd22..02fcb374e 100644
+--- a/src/config/ReportingConfiguration.cpp
++++ b/src/config/ReportingConfiguration.cpp
+@@ -63,6 +63,7 @@ ReportingConfiguration::ReportingConfiguration()
+     , freedvReporterColumnFilterOperators("/Reporting/FreeDV/ColumnFilterOperators", {})
+     , freedvReporterColumnFilterValues("/Reporting/FreeDV/ColumnFilterValues", {})
+     , freedvReporterSavedFiltersFolder("/Reporting/FreeDV/SavedFilters/Folder", wxT(""))
++    , freedvReporterFilterShareFolder("/Reporting/FreeDV/SavedFilters/ShareFolder", wxT(""))
+     , freedvReporterSavedFilterName("/Reporting/FreeDV/SavedFilters/Chosen", wxT(""))
+     , freedvReporterSavedFilterEnabled("/Reporting/FreeDV/SavedFilters/Enabled", false)
+     , freedvReporterShowExampleFilters("/Reporting/FreeDV/SavedFilters/ShowExamples", true)
+@@ -256,6 +257,7 @@ void ReportingConfiguration::load(wxConfigBase* config)
+     load_(config, freedvReporterColumnFilterOperators);
+     load_(config, freedvReporterColumnFilterValues);
+     load_(config, freedvReporterSavedFiltersFolder);
++    load_(config, freedvReporterFilterShareFolder);
+     load_(config, freedvReporterSavedFilterName);
+     load_(config, freedvReporterSavedFilterEnabled);
+     load_(config, freedvReporterShowExampleFilters);
+@@ -399,6 +401,7 @@ void ReportingConfiguration::save(wxConfigBase* config)
+     save_(config, freedvReporterColumnFilterOperators);
+     save_(config, freedvReporterColumnFilterValues);
+     save_(config, freedvReporterSavedFiltersFolder);
++    save_(config, freedvReporterFilterShareFolder);
+     save_(config, freedvReporterSavedFilterName);
+     save_(config, freedvReporterSavedFilterEnabled);
+     save_(config, freedvReporterShowExampleFilters);
+diff --git a/src/config/ReportingConfiguration.h b/src/config/ReportingConfiguration.h
+index cf6aeb7f5..05983004d 100644
+--- a/src/config/ReportingConfiguration.h
++++ b/src/config/ReportingConfiguration.h
+@@ -72,7 +72,9 @@ public:
+     // The FreeDV Reporter window's Saved Filters (see ReporterFilterStore):
+     // the folder they're in, the name of the one chosen, whether it's on,
+     // whether the examples are offered, and whether they've been added.
++    // Also the folder last imported from or exported to (empty: Documents).
+     ConfigurationDataElement<wxString> freedvReporterSavedFiltersFolder;
++    ConfigurationDataElement<wxString> freedvReporterFilterShareFolder;
+     ConfigurationDataElement<wxString> freedvReporterSavedFilterName;
+     ConfigurationDataElement<bool> freedvReporterSavedFilterEnabled;
+     ConfigurationDataElement<bool> freedvReporterShowExampleFilters;
+diff --git a/src/gui/dialogs/dlg_options.cpp b/src/gui/dialogs/dlg_options.cpp
+index 769638f7d..6f59a4ec4 100644
+--- a/src/gui/dialogs/dlg_options.cpp
++++ b/src/gui/dialogs/dlg_options.cpp
+@@ -526,7 +526,8 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
+     wxStaticText* labelSavedFilters = new wxStaticText(sbReportingFreeDV, wxID_ANY, _("Saved Filters Folder:"), wxDefaultPosition, wxDefaultSize, 0);
+     sbSizerSavedFilters->Add(labelSavedFilters, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
+     m_txtCtrlSavedFiltersFolder = new wxTextCtrl(sbReportingFreeDV, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(200, -1), 0);
+-    m_txtCtrlSavedFiltersFolder->SetToolTip(_("Changing this doesn't move existing filters."));
++    m_txtCtrlSavedFiltersFolder->SetToolTip(_("Where FreeDV keeps the Saved Filters it lists. Changing this doesn't move existing filters.\n"
++                                                    "Import and Export, in the FreeDV Reporter window's Manage Filters menu, copy filters in and out of it to share them."));
+     sbSizerSavedFilters->Add(m_txtCtrlSavedFiltersFolder, 1, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
+     m_buttonChooseSavedFiltersFolder = new wxButton(sbReportingFreeDV, wxID_ANY, _("Choose"), wxDefaultPosition, wxSize(-1, -1), 0);
+     m_buttonChooseSavedFiltersFolder->SetMinSize(wxSize(120, -1));
+diff --git a/src/gui/dialogs/freedv_reporter.cpp b/src/gui/dialogs/freedv_reporter.cpp
+index aecc43ea6..d563bbc77 100644
+--- a/src/gui/dialogs/freedv_reporter.cpp
++++ b/src/gui/dialogs/freedv_reporter.cpp
+@@ -31,6 +31,7 @@
+ #include <wx/menuitem.h>
+ #include <wx/filedlg.h>
+ #include <wx/stdpaths.h>
++#include <wx/filename.h>
+ #include <wx/textdlg.h>
+ #include "../controls/MsgListPopup.h"
+ #include "../util/ActionQueue.h"
+@@ -2300,14 +2301,30 @@ void FreeDVReporterDialog::OnDeleteFilter(wxCommandEvent&)
+     useFilter_(wxString(chosenFilter_), chosenFilterOn_);
+ }
+ 
++wxString FreeDVReporterDialog::filterShareFolder_()
++{
++    // Where filters were last imported from or exported to, else Documents.
++    // (Without a folder to start in, the AppImage offered its own, which
++    // can't be written to.)
++    wxString folder = wxGetApp().appConfiguration.reportingConfiguration.freedvReporterFilterShareFolder;
++    if (folder.IsEmpty() || !wxDirExists(folder)) folder = wxStandardPaths::Get().GetDocumentsDir();
++    return folder;
++}
++
++void FreeDVReporterDialog::rememberFilterShareFolder_(wxString const& path)
++{
++    wxGetApp().appConfiguration.reportingConfiguration.freedvReporterFilterShareFolder = wxFileName(path).GetPath();
++}
++
+ void FreeDVReporterDialog::OnImportFilter(wxCommandEvent&)
+ {
+     const wxString TITLE = _("Import Filter");
+-    wxFileDialog dialog(this, TITLE, wxStandardPaths::Get().GetDocumentsDir(), wxEmptyString,
++    wxFileDialog dialog(this, TITLE, filterShareFolder_(), wxEmptyString,
+                         _("FreeDV Reporter filters (*.fdvfilter)|*.fdvfilter|All files (*)|*"),
+                         wxFD_OPEN | wxFD_FILE_MUST_EXIST);
+     wxString path;
+     if (ShowPathDialog(dialog, path) == wxID_CANCEL) return;
++    rememberFilterShareFolder_(path);
+ 
+     ReporterFilter::NamedSet filter;
+     wxString problem;
+@@ -2356,6 +2373,11 @@ void FreeDVReporterDialog::OnImportFilter(wxCommandEvent&)
+                      wxOK | wxICON_ERROR, this);
+         return;
+     }
++    // (Said, as the file chosen was somewhere else.)
++    // TRANSLATORS: the filter's name, then the Saved Filters folder.
++    wxMessageBox(wxString::Format(_("Imported \"%s\" into your Saved Filters, in %s."), filter.name,
++                                  filterStore_->getFolder()),
++                 TITLE, wxOK | wxICON_INFORMATION, this);
+     if (isChosen && chosenFilterOn_)
+     {
+         turnOnFilter_(filter.name);
+@@ -2373,15 +2395,14 @@ void FreeDVReporterDialog::OnExportFilter(wxCommandEvent&)
+     ReporterFilter::NamedSet filter = *chosen;
+     filter.example = false;
+ 
+-    // (Without a folder to start in, the AppImage offered its own, which
+-    // can't be written to.)
+     const wxString TITLE = _("Export Filter");
+-    wxFileDialog dialog(this, TITLE, wxStandardPaths::Get().GetDocumentsDir(),
++    wxFileDialog dialog(this, TITLE, filterShareFolder_(),
+                         filter.name + "." + ReporterFilterStore::FILE_EXTENSION,
+                         _("FreeDV Reporter filters (*.fdvfilter)|*.fdvfilter|All files (*)|*"),
+                         wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+     wxString path;
+     if (ShowPathDialog(dialog, path) == wxID_CANCEL) return;
++    rememberFilterShareFolder_(path);
+ 
+     if (!ReporterFilterStore::Write(path, filter))
+     {
+diff --git a/src/gui/dialogs/freedv_reporter.h b/src/gui/dialogs/freedv_reporter.h
+index b94e86ef4..d097fec97 100644
+--- a/src/gui/dialogs/freedv_reporter.h
++++ b/src/gui/dialogs/freedv_reporter.h
+@@ -611,6 +611,9 @@ class FreeDVReporterDialog : public wxFrame
+ 
+         // Whether conditions conflict with the Quick Filter in use.
+         bool conflictsWithQuickFilter_(ReporterFilter::Conditions const& conditions);
++        // Import and Export's starting folder: the last one used, else Documents.
++        wxString filterShareFolder_();
++        void rememberFilterShareFolder_(wxString const& path);
+ 
+         // After the Saved Filters, or which is chosen, have changed.
+         void updateFilterMenus_();
+diff --git a/test/gui/test_reporter.py b/test/gui/test_reporter.py
+index 0bf3d5432..25686e4ce 100644
+--- a/test/gui/test_reporter.py
++++ b/test/gui/test_reporter.py
+@@ -3158,6 +3158,13 @@ def test_filter_files():
+                                 ["FreeDV Reporter Saved Filter 1", "name=UK NET", "description=Evening net",
+                                  "distance|less_than|965.606699", "callsign|starts_with|W6"], "What was written")
+ 
++                def filters_folder():
++                    if freedvtest.audio.WINDOWS:
++                        return os.path.join(app.home_dir, "reporter-filters")
++                    if freedvtest.audio.MACOS:
++                        return os.path.join(app.home_dir, "Documents", "freedv", "reporter-filters")
++                    return os.path.join(app.home_dir, ".local", "share", "freedv", "reporter-filters")
++
+                 def read_in(name, text=None):
+                     if text is not None:
+                         with open(os.path.join(folder, name), "w") as f:
+@@ -3165,15 +3172,23 @@ def test_filter_files():
+                     app.choose_next_path(os.path.join(folder, name))
+                     app.menu("Manage Filters/Import...", window="reporter")
+ 
+-                def messages():
+-                    app.wait_until(lambda: app.message_boxes() != [], description="FreeDV to say something")
+-                    return [box["message"] for box in app.message_boxes(clear=True)]
++                def messages(until=None):
++                    # Until any, or one containing until, has been shown.
++                    shown = []
++                    def done():
++                        shown.extend(box["message"] for box in app.message_boxes(clear=True))
++                        return shown != [] if until is None else any(until in message for message in shown)
++                    app.wait_until(done, description="FreeDV to say something")
++                    return shown
+ 
+                 # The name's in use. Overwriting the chosen one uses it.
+                 header = "FreeDV Reporter Saved Filter 1\n"
+                 app.answer_next_message_box("yes")
+                 read_in("new.fdvfilter", header + "name=uk net\ncallsign|starts_with|K1\n")
+-                check('already a filter called "uk net"' in messages()[0], "Not asked about the name")
++                shown = messages(until="Imported")
++                check('already a filter called "uk net"' in shown[0], "Not asked about the name")
++                check_equal(shown[1:], ['Imported "uk net" into your Saved Filters, in %s.' % filters_folder()],
++                            "Said where it went")
+                 wait_for_callsigns(app, ["K1ABC"])
+                 check_equal(is_chosen(app, "uk net"), True, "The overwritten filter chosen")
+ 
+@@ -3190,7 +3205,7 @@ def test_filter_files():
+                 app.set_value("@Import Filter/wxTextCtrl", "NET 2")
+                 app.click("@Import Filter/OK")
+                 app.wait_for_window_closed("@Import Filter")
+-                messages()
++                messages(until='Imported "NET 2"')
+                 app.activate("reporter")
+                 check_equal((is_chosen(app, "NET 2  \u2013  Evening net"), is_chosen(app, "uk net")), (False, True),
+                             "The new filter and the one in use chosen")
+@@ -3209,12 +3224,7 @@ def test_filter_files():
+                     read_in("other.txt", text)
+                     shown = messages()
+                     check(len(shown) == 1 and problem in shown[0], "Messages displayed: %r" % shown)
+-                if freedvtest.audio.WINDOWS:
+-                    used = os.path.join(app.home_dir, "reporter-filters")
+-                elif freedvtest.audio.MACOS:
+-                    used = os.path.join(app.home_dir, "Documents", "freedv", "reporter-filters")
+-                else:
+-                    used = os.path.join(app.home_dir, ".local", "share", "freedv", "reporter-filters")
++                used = filters_folder()
+                 check_equal(sorted(os.listdir(used)), ["NET 2.fdvfilter", "Near.fdvfilter", "NoRX.fdvfilter",
+                                                        "TX30.fdvfilter", "uk net.fdvfilter"], "Filter files")
+ 
+@@ -3238,6 +3248,9 @@ def test_filter_files():
+                 check_filter_button(app, "SF", on=False)
+                 check_equal(os.listdir(other), ["Copied.fdvfilter"], "Files in the new folder")
+                 quit_and_check_log(app)
++                # Import and Export start next time where they were last used.
++                check_equal(freedvtest.read_config(app.config_path).get("/Reporting/FreeDV/SavedFilters/ShareFolder"),
++                            folder, "Folder last imported from")
+     finally:
+         shutil.rmtree(folder, ignore_errors=True)
+ 
