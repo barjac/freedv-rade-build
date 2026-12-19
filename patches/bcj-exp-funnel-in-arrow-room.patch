@@ -1,0 +1,76 @@
+diff --git a/src/gui/dialogs/freedv_reporter.cpp b/src/gui/dialogs/freedv_reporter.cpp
+index ce2f66a30..c793279d5 100644
+--- a/src/gui/dialogs/freedv_reporter.cpp
++++ b/src/gui/dialogs/freedv_reporter.cpp
+@@ -705,6 +705,11 @@ FreeDVReporterDialog::FreeDVReporterDialog(wxWindow* parent, wxWindowID id, cons
+     m_listSpots->Connect(wxEVT_DATAVIEW_COLUMN_HEADER_CLICK, wxDataViewEventHandler(FreeDVReporterDialog::OnColumnClick), NULL, this);
+     m_listSpots->Connect(wxEVT_DATAVIEW_COLUMN_HEADER_RIGHT_CLICK, wxDataViewEventHandler(FreeDVReporterDialog::OnColumnHeaderRightClick), NULL, this);
+     m_listSpots->Connect(wxEVT_DATAVIEW_COLUMN_REORDERED, wxDataViewEventHandler(FreeDVReporterDialog::OnColumnReordered), NULL, this);
++    // EXPERIMENT: the room for the sort arrow follows which column's sorted.
++    m_listSpots->Bind(wxEVT_DATAVIEW_COLUMN_SORTED, [this](wxDataViewEvent& event) {
++        event.Skip();
++        CallAfter([this]() { updateColumnFilterIndicators_(); });
++    });
+     m_listSpots->Connect(wxEVT_SET_FOCUS, wxFocusEventHandler(FreeDVReporterDialog::OnSetFocus), NULL, this);
+ 
+     m_statusMessage->Connect(wxEVT_TEXT, wxCommandEventHandler(FreeDVReporterDialog::OnStatusTextChange), NULL, this);
+@@ -2623,6 +2628,13 @@ void FreeDVReporterDialog::updateColumnFilterIndicators_()
+             column->SetWidth(wxCOL_WIDTH_AUTOSIZE);
+         }
+ #else
++        // EXPERIMENT: a funnel takes the place of the room GTK keeps for the
++        // sort arrow, unless the column's sorted (FREEDV_SORT_ROOM=keep: not).
++        {
++            wxString room;
++            wxGetEnv("FREEDV_SORT_ROOM", &room);
++            KeepColumnHeaderSortRoom(column, room == "keep" || !hasFilter || column->IsSortKey());
++        }
+         auto shown = columnFilterIcon_.find(col);
+         bool change = hasFilter
+             ? (!column->GetBitmapBundle().IsOk() || shown == columnFilterIcon_.end() || shown->second != icon)
+diff --git a/src/gui/util/ColumnHeaderTooltip.cpp b/src/gui/util/ColumnHeaderTooltip.cpp
+index 9c22abcaa..e30611790 100644
+--- a/src/gui/util/ColumnHeaderTooltip.cpp
++++ b/src/gui/util/ColumnHeaderTooltip.cpp
+@@ -56,6 +56,26 @@ wxString GetColumnHeaderTooltip(wxDataViewColumn* column)
+ #endif // defined(__WXGTK__) && defined(HAS_GTK3)
+ }
+ 
++void KeepColumnHeaderSortRoom(wxDataViewColumn* column, bool keep)
++{
++#if defined(__WXGTK__) && defined(HAS_GTK3)
++    if (column == nullptr) return;
++    GtkTreeViewColumn* gtkColumn = GTK_TREE_VIEW_COLUMN(column->GetGtkHandle());
++    if (gtkColumn == nullptr) return;
++
++    // GTK shows the (blank) arrow for a column with a sort column ID, and
++    // the arrow itself for the sorted one, whatever its ID.
++    int wanted = keep ? (int)column->GetModelColumn() : -1;
++    if (gtk_tree_view_column_get_sort_column_id(gtkColumn) != wanted)
++    {
++        gtk_tree_view_column_set_sort_column_id(gtkColumn, wanted);
++    }
++#else
++    (void)column;
++    (void)keep;
++#endif // defined(__WXGTK__) && defined(HAS_GTK3)
++}
++
+ void PlaceColumnHeaderSortArrow(wxDataViewColumn* column, bool before)
+ {
+ #if defined(__WXGTK__) && defined(HAS_GTK3)
+diff --git a/src/gui/util/ColumnHeaderTooltip.h b/src/gui/util/ColumnHeaderTooltip.h
+index e0f8f6545..9716b6e55 100644
+--- a/src/gui/util/ColumnHeaderTooltip.h
++++ b/src/gui/util/ColumnHeaderTooltip.h
+@@ -40,4 +40,10 @@ bool HasColumnHeaderTooltips();
+ // them, where GTK puts it. Does nothing elsewhere.
+ void PlaceColumnHeaderSortArrow(wxDataViewColumn* column, bool before);
+ 
++// EXPERIMENT: GTK keeps room for the sort arrow in the heading of every
++// column it could sort by, blank but for the sorted one. Without it (keep
++// false), a column that isn't sorted has no such room; sorting by it still
++// works, as wxWidgets does that itself. Does nothing elsewhere.
++void KeepColumnHeaderSortRoom(wxDataViewColumn* column, bool keep);
++
+ #endif // COLUMN_HEADER_TOOLTIP_H
