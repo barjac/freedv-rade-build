@@ -431,6 +431,9 @@ _rade_was=""
 if [[ -f src/freedv_interface.cpp ]]; then
     is_rade_v2 < src/freedv_interface.cpp && _rade_was=v2 || _rade_was=v1
 fi
+# The version built last (its merges and patches are commits), to go back to
+# if this update is cancelled, so the source matches the FreeDV in use.
+_rade_prev_head=$(git rev-parse HEAD 2>/dev/null)
 
 # Remove any patched/edited files and sync to origin
 echo "Resetting any patches or edits"
@@ -736,6 +739,9 @@ if [[ $_rade_was == v1 ]] && ! $rade_v1_asked && is_rade_v2 < src/freedv_interfa
     echo
     if ! confirm "Build it anyway?" "[N/y]" "Yy" "Nn"; then
         echo "Nothing was built: the FreeDV you have now is unchanged."
+        if [[ -n $_rade_prev_head ]]; then
+            git checkout -q --detach "$_rade_prev_head" && git clean -fdq
+        fi
         return 3
     fi
 fi
