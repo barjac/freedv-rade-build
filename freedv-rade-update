@@ -323,6 +323,7 @@ done
 rade_v1_file="${basedir}/freedv-rade/.stay-rade-v1"
 rade_v1_gui=""
 rade_v1_backend=""
+rade_v1_asked=false
 
 # True if the given freedv_interface.cpp text (on stdin) opens RADE V2.
 is_rade_v2() { grep -q 'RADE_MODE_V2'; }
@@ -360,6 +361,7 @@ rade_v1_check() {
     if [[ -f $rade_v1_file ]]; then
         rade_v1_gui=$(sed -n 's/^gui=//p' "$rade_v1_file")
         rade_v1_backend=$(sed -n 's/^backend=//p' "$rade_v1_file")
+        rade_v1_asked=true
         echo -e "\nYou chose to stay on RADE V1, which can talk to V1 stations but not V2 ones."
         if confirm "Move to RADE V2 now?" "[N/y]" "Nn" "Yy"; then
             cname=$rade_v1_gui
@@ -376,6 +378,7 @@ rade_v1_check() {
     git -C "$src" show "origin/$default:src/freedv_interface.cpp" 2>/dev/null | is_rade_v2 || return 0
     is_rade_v2 < "$src/src/freedv_interface.cpp" && return 0
 
+    rade_v1_asked=true
     echo
     echo "  *** The latest FreeDV uses RADE V2. ***"
     echo "  RADE V2 can't talk to RADE V1 stations: after this update you"
@@ -412,6 +415,13 @@ cd ${basedir}/freedv-rade/freedv-gui || exit 1
 _bi_base=""
 _bi_prs=()
 _bi_patches=()
+
+# Is the FreeDV in use now RADE V1 or V2? (Checked again once the new
+# version's PRs, branches and patches are in, before building it.)
+_rade_was=""
+if [[ -f src/freedv_interface.cpp ]]; then
+    is_rade_v2 < src/freedv_interface.cpp && _rade_was=v2 || _rade_was=v1
+fi
 
 # Remove any patched/edited files and sync to origin
 echo "Resetting any patches or edits"
@@ -703,6 +713,22 @@ if (( ${#patches[@]} > 0 )); then
     git add -A
     git -c user.email="freedv@localhost" -c user.name="FreeDV Update" commit -m "Applied patches: ${patches[*]}"
     printf '%s\n' "${patches[@]}" > "/home/${user}/freedv-rade-build/.last-patches"
+fi
+
+# Whatever was chosen (PRs, branches, patches, a profile), warn before a
+# build that moves this FreeDV from RADE V1 to V2, unless that was already
+# asked about. Nothing has been built yet, so saying no leaves the FreeDV in
+# use as it was.
+if [[ $_rade_was == v1 ]] && ! $rade_v1_asked && is_rade_v2 < src/freedv_interface.cpp; then
+    echo
+    echo "  *** This build of FreeDV uses RADE V2; the one you have now uses V1. ***"
+    echo "  RADE V2 can't talk to RADE V1 stations: with this build you won't"
+    echo "  hear V1 stations, and they won't hear you."
+    echo
+    if ! confirm "Build it anyway?" "[N/y]" "Yy" "Nn"; then
+        echo "Nothing was built: the FreeDV you have now is unchanged."
+        return 3
+    fi
 fi
 
 cd build_linux || exit 1
@@ -1563,7 +1589,11 @@ if (( fastupdt == 1 )) || (( update == 1 )) || (( backup == 1 )) || (( restore =
                     fi
                 fi
             else
-                echo "Update failed"
+                if (( $? == 3 )); then
+                    echo "Update cancelled"
+                else
+                    echo "Update failed"
+                fi
                 pause_and_exit 1
             fi
         fi
