@@ -312,6 +312,97 @@ done
     return $rval
 }
 
+# RADE V1 -> V2. FreeDV 3.0 uses RADE V2, which can't talk to RADE V1
+# stations. When updating to master would move someone from V1 to V2,
+# say so and offer to keep V1: the last V1 commit of master, with the
+# backend pinned to its commit of that date. The choice is kept in
+# $rade_v1_file, so later updates build the same V1 version without asking
+# again (other than whether to move to V2 now).
+rade_v1_file="/home/${user}/freedv-rade-build/.stay-rade-v1"
+rade_v1_gui=""
+rade_v1_backend=""
+
+# True if the given freedv_interface.cpp text (on stdin) opens RADE V2.
+is_rade_v2() { grep -q 'RADE_MODE_V2'; }
+
+# Prints the backend commit to build with freedv-gui commit $1, or nothing
+# if that commit's backend is already fixed (a tag or a commit).
+rade_v1_backend_for() {
+    local gui=$1 cm tag var url when tmp
+    cm=$(git show "$gui:cmake/BuildFreeDVBackend.cmake" 2>/dev/null) || return 0
+    tag=$(echo "$cm" | sed -n 's/^[[:space:]]*GIT_TAG[[:space:]]\+\([^[:space:]#)]*\).*/\1/p' | head -1)
+    # GIT_TAG ${VAR}, set elsewhere in the file: set(VAR "value" ...)
+    if [[ $tag == '${'*'}' ]]; then
+        var=${tag#\$\{}; var=${var%\}}
+        tag=$(echo "$cm" | sed -n "s/^[[:space:]]*set([[:space:]]*$var[[:space:]]\+\"\?\([^\" )]*\).*/\1/p" | head -1)
+    fi
+    url=$(echo "$cm" | sed -n 's/^[[:space:]]*GIT_REPOSITORY[[:space:]]\+\([^[:space:]]*\).*/\1/p' | head -1)
+    [[ -n $tag && -n $url ]] || return 0
+    # Only a branch moves; a tag or a commit stays as it was.
+    [[ -n $(git ls-remote --heads "$url" "$tag" 2>/dev/null) ]] || return 0
+    when=$(git show -s --format=%cI "$gui")
+    tmp=$(mktemp -d) || return 0
+    if git clone -q --bare --filter=blob:none --single-branch -b "$tag" "$url" "$tmp/b" 2>/dev/null; then
+        git -C "$tmp/b" rev-list -1 --first-parent --before="$when" "$tag"
+    fi
+    rm -rf "$tmp"
+}
+
+# Called straight after "Update to current master branch now?" is answered Y.
+# Sets cname and rade_v1_backend when V1 is to be kept.
+rade_v1_check() {
+    local src="${basedir}/freedv-rade/freedv-gui" c
+    [[ -d $src/.git ]] || return 0
+
+    if [[ -f $rade_v1_file ]]; then
+        rade_v1_gui=$(sed -n 's/^gui=//p' "$rade_v1_file")
+        rade_v1_backend=$(sed -n 's/^backend=//p' "$rade_v1_file")
+        echo -e "\nYou chose to stay on RADE V1, which can talk to V1 stations but not V2 ones."
+        if confirm "Move to RADE V2 now?" "[N/y]" "Nn" "Yy"; then
+            cname=$rade_v1_gui
+            return 0
+        fi
+        rm -f "$rade_v1_file"
+        rade_v1_gui=""
+        rade_v1_backend=""
+        echo "Moving to RADE V2."
+        return 0
+    fi
+
+    git -C "$src" fetch -q origin "$default" 2>/dev/null || return 0
+    git -C "$src" show "origin/$default:src/freedv_interface.cpp" 2>/dev/null | is_rade_v2 || return 0
+    is_rade_v2 < "$src/src/freedv_interface.cpp" && return 0
+
+    echo
+    echo "  *** The latest FreeDV uses RADE V2. ***"
+    echo "  RADE V2 can't talk to RADE V1 stations: after this update you"
+    echo "  won't hear V1 stations, and they won't hear you."
+    echo "  If your nets and contacts still use V1, keep V1 for now."
+    echo
+    if ! confirm "(K)eep RADE V1, or (M)ove to RADE V2?" "[K/m]" "Kk" "Mm"; then
+        echo "Moving to RADE V2."
+        return 0
+    fi
+
+    # The newest V1 commit on master's own line of history.
+    rade_v1_gui=""
+    for c in $(git -C "$src" rev-list --first-parent --max-count=3000 "origin/$default"); do
+        if ! git -C "$src" show "$c:src/freedv_interface.cpp" 2>/dev/null | is_rade_v2; then
+            rade_v1_gui=$c
+            break
+        fi
+    done
+    if [[ -z $rade_v1_gui ]]; then
+        echo "ERROR: couldn't find the last RADE V1 version of FreeDV."
+        exit 1
+    fi
+    rade_v1_backend=$(cd "$src" && rade_v1_backend_for "$rade_v1_gui")
+    printf 'gui=%s\nbackend=%s\n' "$rade_v1_gui" "$rade_v1_backend" > "$rade_v1_file"
+    cname=$rade_v1_gui
+    echo "Keeping RADE V1 (FreeDV $(git -C "$src" rev-parse --short "$rade_v1_gui"))."
+    echo "Later updates will stay on V1 until you choose to move to V2."
+}
+
 fastupdt() {
 cd ${basedir}/freedv-rade/freedv-gui || exit 1
 
@@ -546,6 +637,18 @@ if (( ${#cname} > 0 )); then
     fi
     _bi_base="pinned:$(git rev-parse --short HEAD)"
     _bi_prs=()
+fi
+
+# Staying on RADE V1: build the backend as it was then, not its latest.
+if [[ -n $rade_v1_gui && -n $rade_v1_backend ]]; then
+    sed -i "s|^\([[:space:]]*GIT_TAG[[:space:]]\+\)[^[:space:])]*|\1$rade_v1_backend|" cmake/BuildFreeDVBackend.cmake
+    if ! grep -q "GIT_TAG[[:space:]]\+$rade_v1_backend" cmake/BuildFreeDVBackend.cmake; then
+        echo "ERROR: couldn't set the RADE V1 backend version"
+        exit 1
+    fi
+fi
+if [[ -n $rade_v1_gui ]]; then
+    _bi_base="RADE V1 (pinned:$(git rev-parse --short HEAD))"
 fi
 
 # Apply patches oldest-first regardless of the order they were picked/kept
@@ -1012,6 +1115,7 @@ fi
 # if none do yet.
 if (( fastupdt == 1 )) && ! $_profile_loaded && confirm "\nUpdate to current master branch now?" "[Y/n]" "Yy" "Nn"; then
     _profile_loaded=true
+    rade_v1_check
 fi
 
 # Offer a saved profile as a shortcut for the questions below. List is
@@ -1423,6 +1527,8 @@ if (( fastupdt == 1 )) || (( update == 1 )) || (( backup == 1 )) || (( restore =
                 echo -e "\nStarting fast update in 3 seconds combining PRs: ${prbranches[*]}."
             elif (( ${#prbranches[@]} == 1 )); then
                 echo -e "\nStarting fast update in 3 seconds to ${prbranches[0]}."
+            elif [[ -n $rade_v1_gui ]]; then
+                echo -e "\nStarting fast update in 3 seconds to the last RADE V1 version of $default."
             else
                 echo -e "\nStarting fast update in 3 seconds to latest $default."
             fi
