@@ -409,6 +409,18 @@ git clone --progress https://github.com/drowe67/freedv-gui.git || { echo "ERROR:
 # Move into source code directory
 cd "${basedir}/${builddir}/freedv-gui" || { echo "ERROR: cd to freedv-gui failed"; exit 1; }
 
+# Staying on RADE V1 (chosen in freedv-rade-update, which passes these):
+# build that version, with the backend as it was then.
+if [[ -n $RADE_V1_GUI ]]; then
+    echo "Building the last RADE V1 version of FreeDV"
+    git checkout -q --detach "$RADE_V1_GUI" || { echo "ERROR: can't find the RADE V1 version $RADE_V1_GUI"; exit 1; }
+    if [[ -n $RADE_V1_BACKEND ]]; then
+        sed -i "s|^\([[:space:]]*GIT_TAG[[:space:]]\+\)[^[:space:])]*|\1$RADE_V1_BACKEND|" cmake/BuildFreeDVBackend.cmake
+        grep -q "GIT_TAG[[:space:]]\+$RADE_V1_BACKEND" cmake/BuildFreeDVBackend.cmake \
+            || { echo "ERROR: couldn't set the RADE V1 backend version"; exit 1; }
+    fi
+fi
+
 # Testing patches for upstream script
 #sed -i 's: -j$(nproc): -j4:' build_linux.sh
 #patch -p1 < ../../freedv-rade-build/cores.patch && echo "cores.patch applied"
