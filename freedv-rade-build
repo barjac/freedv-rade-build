@@ -108,9 +108,11 @@ slotmode=0
 if [[ -L "${basedir}/${builddir}" ]]; then
     slotmode=1
     _slot=$(basename "$(readlink "${basedir}/${builddir}")")
-    echo "This will overwrite slot '${_slot}' with master."
+    _what="master"
+    [[ -n $RADE_V1_GUI ]] && _what="the last RADE V1 version of master"
+    echo "This will overwrite slot '${_slot}' with ${_what}."
     echo "Its config (freedv-${_slot}.conf) and slot.conf are kept, so its launcher will run"
-    echo "this master build until you Update it with the slot's usual profile."
+    echo "this build until you Update it with the slot's usual profile."
     read -r -p "Continue? [y/N] " _ans
     [[ "$_ans" =~ ^[Yy]$ ]] || { echo "Aborted - slot '${_slot}' not changed."; exit 1; }
 fi
