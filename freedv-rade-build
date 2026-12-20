@@ -413,7 +413,12 @@ cd "${basedir}/${builddir}/freedv-gui" || { echo "ERROR: cd to freedv-gui failed
 # build that version, with the backend as it was then.
 if [[ -n $RADE_V1_GUI ]]; then
     echo "Building the last RADE V1 version of FreeDV"
-    git checkout -q --detach "$RADE_V1_GUI" || { echo "ERROR: can't find the RADE V1 version $RADE_V1_GUI"; exit 1; }
+    # A local branch that follows itself: build_linux.sh runs 'git pull',
+    # which fails with no branch, and would move a branch that follows
+    # origin on to RADE V2.
+    git checkout -q -B rade-v1 "$RADE_V1_GUI" || { echo "ERROR: can't find the RADE V1 version $RADE_V1_GUI"; exit 1; }
+    git config branch.rade-v1.remote .
+    git config branch.rade-v1.merge refs/heads/rade-v1
     if [[ -n $RADE_V1_BACKEND ]]; then
         sed -i "s|^\([[:space:]]*GIT_TAG[[:space:]]\+\)[^[:space:])]*|\1$RADE_V1_BACKEND|" cmake/BuildFreeDVBackend.cmake
         grep -q "GIT_TAG[[:space:]]\+$RADE_V1_BACKEND" cmake/BuildFreeDVBackend.cmake \
