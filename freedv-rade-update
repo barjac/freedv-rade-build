@@ -44,6 +44,10 @@ PROFILE_NAME=""
 # name), so a fresh install can get a set of personal recipes back in one
 # step. Nothing is added unless asked for, so other users never see them.
 ADD_PROFILES=""
+# --test-master=BRANCH: FOR TESTING ONLY (remove before merging): treat
+# BRANCH (e.g. v3.0-dev) as if it were master, to try the RADE V1/V2
+# questions before master itself moves to V2.
+TEST_MASTER=""
 _args=()
 for _arg in "$@"; do
     case "$_arg" in
@@ -52,6 +56,7 @@ for _arg in "$@"; do
         --dev)     DEV_MODE=true; _args+=("$_arg") ;;
         --profile=*) PROFILE_NAME="${_arg#--profile=}"; _args+=("$_arg") ;;
         --add-profiles=*) ADD_PROFILES="${_arg#--add-profiles=}"; _args+=("$_arg") ;;
+        --test-master=*) TEST_MASTER="${_arg#--test-master=}"; _args+=("$_arg") ;;
         *)         _args+=("$_arg") ;;
     esac
 done
@@ -257,6 +262,10 @@ run_setup() {
 
 # Set default branch
 default="master"
+if [[ -n $TEST_MASTER ]]; then
+    default=$TEST_MASTER
+    echo "TESTING: treating '$default' as master"
+fi
 prbranches=()
 pname=""
 cname=""
