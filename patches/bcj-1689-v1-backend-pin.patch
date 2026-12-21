@@ -1,0 +1,13 @@
+diff --git a/cmake/BuildFreeDVBackend.cmake b/cmake/BuildFreeDVBackend.cmake
+index eb64ba9f1..641996eae 100644
+--- a/cmake/BuildFreeDVBackend.cmake
++++ b/cmake/BuildFreeDVBackend.cmake
+@@ -7,7 +7,7 @@
+ option(FREEDV_USE_SYSTEM_BACKEND
+     "Use an installed freedv-backend (find_package(freedv-backend)) rather than building its source"
+     ${FREEDV_SYSTEM_DEPS})
+-set(FREEDV_BACKEND_GIT_TAG "v2.0-dev" CACHE STRING
++set(FREEDV_BACKEND_GIT_TAG "b416e373e679b9c9ad71d100e6f912ceb8eb38b5" CACHE STRING
+     "freedv-backend branch, tag or commit to build, when not using an installed one")
+ 
+ # Set when the backend built here also built librade (rather than using an
