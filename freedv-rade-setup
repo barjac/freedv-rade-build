@@ -2717,7 +2717,8 @@ ini_value() {
 }
 
 # The build's RADE mode, for the filter and the hooks (e.g. the panadapter's
-# passband). A build with both has a setting for it (V2 unless set to 1),
+# passband). A build with both (FREEDV_DUAL=1, for the hooks: the panadapter
+# then follows a change) has a setting for it (V2 unless set to 1),
 # and FreeDV changes the filter itself when the mode changes.
 FREEDV_BIN="$FREEDV_DIR/freedv-gui/build_linux/src/freedv"
 DUAL=0
@@ -2729,7 +2730,7 @@ elif grep -qa RADEV2 "$FREEDV_BIN" 2>/dev/null; then
 else
     FREEDV_RADE=V1
 fi
-export FREEDV_RADE
+export FREEDV_RADE FREEDV_DUAL=$DUAL
 
 # The filter to start with: Fdv-bpf-1k for RADE V2, Fdv-bpf for V1. Its
 # PipeWire node is named after the program; the links file calls it Fdv-bpf
