@@ -1,0 +1,15 @@
+diff --git a/cmake/BuildFreeDVBackend.cmake b/cmake/BuildFreeDVBackend.cmake
+index eb64ba9f1..6e78a6c42 100644
+--- a/cmake/BuildFreeDVBackend.cmake
++++ b/cmake/BuildFreeDVBackend.cmake
+@@ -43,8 +43,8 @@ else()
+     include(FetchContent)
+     FetchContent_Declare(
+         freedv_backend
+-        GIT_REPOSITORY https://github.com/freedv/freedv-backend
+-        GIT_TAG ${FREEDV_BACKEND_GIT_TAG}
++        GIT_REPOSITORY https://github.com/barjac/freedv-backend
++        GIT_TAG bcj-g4mkt-backend-dual
+     )
+     FetchContent_MakeAvailable(freedv_backend)
+ 
