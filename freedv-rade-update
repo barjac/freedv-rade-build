@@ -325,8 +325,13 @@ rade_v1_gui=""
 rade_v1_backend=""
 rade_v1_asked=false
 
-# True if the given freedv_interface.cpp text (on stdin) opens RADE V2.
-is_rade_v2() { grep -q 'RADE_MODE_V2'; }
+# True if the given freedv_interface.cpp text (on stdin) opens RADE V2 only.
+# A version with both (V1 or V2 chosen in FreeDV) still has V1.
+is_rade_v2() {
+    local text
+    text=$(cat)
+    [[ $text == *RADE_MODE_V2* && $text != *RadeVersion::V1* ]]
+}
 
 # Prints the backend commit to build with freedv-gui commit $1, or nothing
 # if that commit's backend is already fixed (a tag or a commit).

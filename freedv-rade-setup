@@ -2206,7 +2206,10 @@ bpf_step() {
     build_bpf wide && build_bpf 1k \
         || { warn "The filter could not be built - continuing without it."; BPF=none; BPF_BIN=""; return; }
     BPF_BIN="$LOCAL_BIN/Fdv-bpf"
-    if freedv_is_v2 "$FREEDV_DIR/freedv-gui/build_linux/src/freedv"; then
+    if freedv_is_dual "$FREEDV_DIR/freedv-gui/build_linux/src/freedv"; then
+        say "The current FreeDV build has both: it changes the filter with its RADE version,"
+        say "and Tools > TX Filter in FreeDV can choose one, or none."
+    elif freedv_is_v2 "$FREEDV_DIR/freedv-gui/build_linux/src/freedv"; then
         say "The current FreeDV build is RADE V2, so the 1k filter will be used."
     else
         say "The current FreeDV build is RADE V1, so the wide filter will be used."
@@ -2251,6 +2254,10 @@ build_bpf() {
 
 # freedv_is_v2 FREEDV_PROGRAM -> true for a RADE V2 build (it has the RADEV2 mode)
 freedv_is_v2() { grep -qa RADEV2 "$1" 2>/dev/null; }
+
+# freedv_is_dual FREEDV_PROGRAM -> true for a build with both RADE V1 and V2
+# (it has the setting that chooses one)
+freedv_is_dual() { grep -qa /Audio/radeVersion "$1" 2>/dev/null; }
 
 # Draft versions named the filter programs freedv-bpf and freedv-bpf-1k.
 # Remove them, unless another radio's start script still uses one, or one
@@ -2650,6 +2657,7 @@ LINKS="$RADIO_DIR/links"
 VOLS="$RADIO_DIR/volumes.db"
 SINKS=(FDV_RX_in FDV_RX_out FDV_TX_in FDV_TX_out)
 SLOT_TOOL="$HOME/freedv-rade-build/freedv-slot"
+FILTER_TOOL="$HOME/freedv-rade-build/freedv-tx-filter"
 
 TEST=0 EDIT_LINKS=0 SLOT=""
 if [[ $1 == --slot ]]; then
@@ -2689,17 +2697,6 @@ fi
 [[ -x $SLOT_TOOL ]] && SLOT=$("$SLOT_TOOL" current 2>/dev/null)
 echo "$RADIO_LABEL${SLOT:+ ($SLOT)}" > "$LOCK.radio"
 
-# The filter follows the FreeDV build: Fdv-bpf-1k for a RADE V2 build (it has
-# the RADEV2 mode), Fdv-bpf otherwise. Its PipeWire node is named after the
-# program; the links file calls it Fdv-bpf either way.
-FREEDV_BIN="$FREEDV_DIR/freedv-gui/build_linux/src/freedv"
-# The build's RADE mode, also for the hooks (e.g. the panadapter's passband)
-if grep -qa RADEV2 "$FREEDV_BIN" 2>/dev/null; then export FREEDV_RADE=V2; else export FREEDV_RADE=V1; fi
-if [[ $BPF != none && -n $BPF_BIN ]]; then
-    BPF_BIN=${BPF_BIN%-1k}
-    [[ $FREEDV_RADE == V2 ]] && BPF_BIN="$BPF_BIN-1k"
-fi
-BPF_NODE=${BPF_BIN##*/}
 CONF="$RADIO_DIR/freedv.conf"
 if [[ -n $SLOT ]]; then
     CONF="$RADIO_DIR/freedv-$SLOT.conf"
@@ -2712,6 +2709,43 @@ fi
 # FreeDV's settings file for this start, for the hooks (e.g. the panadapter
 # follows FreeDV's rig control setting in it)
 export FREEDV_CONF=$CONF
+
+# ini_value SECTION KEY -> the key's value in FreeDV's settings
+ini_value() {
+    awk -v s="[$1]" -v k="$2=" '/^\[/ { in_s = ($0 == s) }
+        in_s && index($0, k) == 1 { print substr($0, length(k) + 1); exit }' "$CONF" 2>/dev/null
+}
+
+# The build's RADE mode, for the filter and the hooks (e.g. the panadapter's
+# passband). A build with both has a setting for it (V2 unless set to 1),
+# and FreeDV changes the filter itself when the mode changes.
+FREEDV_BIN="$FREEDV_DIR/freedv-gui/build_linux/src/freedv"
+DUAL=0
+if grep -qa /Audio/radeVersion "$FREEDV_BIN" 2>/dev/null; then
+    DUAL=1
+    [[ $(ini_value Audio radeVersion) == 1 ]] && FREEDV_RADE=V1 || FREEDV_RADE=V2
+elif grep -qa RADEV2 "$FREEDV_BIN" 2>/dev/null; then
+    FREEDV_RADE=V2
+else
+    FREEDV_RADE=V1
+fi
+export FREEDV_RADE
+
+# The filter to start with: Fdv-bpf-1k for RADE V2, Fdv-bpf for V1. Its
+# PipeWire node is named after the program; the links file calls it Fdv-bpf
+# either way. A build with both modes gets the other one loaded as well, not
+# connected (PipeWire doesn't run it then), for freedv-tx-filter to change to.
+BPF_SPARE=""
+if [[ $BPF != none && -n $BPF_BIN ]]; then
+    BPF_BIN=${BPF_BIN%-1k}
+    ((DUAL)) && BPF_SPARE=$BPF_BIN-1k
+    if [[ $FREEDV_RADE == V2 ]]; then
+        ((DUAL)) && BPF_SPARE=$BPF_BIN
+        BPF_BIN=$BPF_BIN-1k
+    fi
+fi
+BPF_NODE=${BPF_BIN##*/}
+FILTER_STATE="${XDG_RUNTIME_DIR:-/tmp}/freedv-tx-filter"
 
 restart_sound() {
     # A restart normally takes a second or two. If it hangs, the sound server
@@ -2880,21 +2914,66 @@ check_cards() {
     echo "again to set up this radio's sound card and headset."
 }
 
+BPF_PIDS=()
 start_bpf() {
     [[ $BPF == none || -z $BPF_BIN ]] && return
-    if [[ ! -x $BPF_BIN ]]; then
-        echo "WARNING: $BPF_BIN is missing - re-run freedv-rade-setup"
-        return
-    fi
-    pkill -x "$(basename "$BPF_BIN")" && sleep 0.2
-    nohup "$BPF_BIN" >/dev/null 2>&1 </dev/null 9>&- &
-    BPF_PID=$!
-    local i
-    for ((i=0; i<25; i++)); do
-        node_exists "$BPF_NODE" && { echo "Band-pass filter running ($BPF_NODE)"; return; }
-        sleep 0.2
+    local bin node i
+    for bin in "$BPF_BIN" $BPF_SPARE; do
+        node=${bin##*/}
+        if [[ ! -x $bin ]]; then
+            echo "WARNING: $bin is missing - re-run freedv-rade-setup"
+            continue
+        fi
+        pkill -x "$node" && sleep 0.2
+        nohup "$bin" >/dev/null 2>&1 </dev/null 9>&- &
+        BPF_PIDS+=($!)
+        for ((i=0; i<25; i++)); do
+            node_exists "$node" && break
+            sleep 0.2
+        done
+        if ! node_exists "$node"; then
+            echo "WARNING: the band-pass filter $node did not start"
+        elif [[ $bin == "$BPF_BIN" ]]; then
+            echo "Band-pass filter running ($node)"
+        else
+            echo "Band-pass filter $node ready to change to"
+        fi
     done
-    echo "WARNING: the band-pass filter did not start"
+}
+
+# For freedv-tx-filter: what feeds the filter, what it feeds, and the filters
+write_filter_state() {
+    rm -f "$FILTER_STATE" "$FILTER_STATE.now"
+    [[ $BPF == none || -z $BPF_BIN ]] && return
+    local bin name now=wide
+    {
+        sed -n 's/^\(.*\) Fdv-bpf:input_.*/in \1/p; s/^Fdv-bpf:output_[^ ]* /out /p' "$RADIO_DIR/links" | sort -u
+        for bin in "$BPF_BIN" $BPF_SPARE; do
+            [[ $bin == *-1k ]] && name=1k || name=wide
+            echo "$name ${bin##*/}"
+        done
+    } > "$FILTER_STATE"
+    [[ $BPF_NODE == *-1k ]] && now=1k
+    echo "$now RADE$FREEDV_RADE" > "$FILTER_STATE.now"
+}
+
+# Tell a FreeDV with both modes how to change the filter (Tools > TX Filter),
+# or that it can't. A command of the user's own is left as it is.
+set_filter_command() {
+    ((DUAL)) && [[ -f $CONF ]] || return
+    local old new="" tmp
+    old=$(ini_value Audio txFilterCommand)
+    [[ -n $old && $old != */freedv-tx-filter ]] && return
+    grep -q '^in ' "$FILTER_STATE" 2>/dev/null && grep -q '^out ' "$FILTER_STATE" \
+        && [[ -x $FILTER_TOOL ]] && new=$FILTER_TOOL
+    [[ $new == "$old" ]] && return
+    tmp=$(mktemp "$CONF.XXXXXX") || return
+    awk -v line="txFilterCommand=$new" '
+        /^\[/ { if (in_s && !done) { print line; done = 1 } in_s = ($0 == "[Audio]") }
+        in_s && /^txFilterCommand=/ { if (!done) print line; done = 1; next }
+        { print }
+        END { if (!done) { if (!in_s) print "[Audio]"; print line } }' "$CONF" > "$tmp" \
+        && chmod --reference="$CONF" "$tmp" && mv -f "$tmp" "$CONF" || rm -f "$tmp"
 }
 
 # The filter is mono in and out (input_MONO, output_MONO). If PipeWire
@@ -2926,10 +3005,12 @@ fix_bpf_ports() {
 # (not FreeDV's own links, which it makes itself) as this radio's links
 save_links() {
     local f="$RADIO_DIR/links" a b nodes
+    # (the spare filter isn't in the list: it's never saved)
     nodes=" ${SINKS[*]} $BPF_NODE $RADIO_RX_NODE $RADIO_TX_NODE $MIC_NODE $PHONES_NODE $SPEAKER_NODE "
     while read -r a b; do
         [[ -z $b || ${a%%:*} == FreeDV || ${b%%:*} == FreeDV ]] && continue
         own_app_link "$a" "$b" && continue
+        [[ -n $BPF_SPARE && ( ${a%%:*} == "${BPF_SPARE##*/}" || ${b%%:*} == "${BPF_SPARE##*/}" ) ]] && continue
         [[ $nodes == *" ${a%%:*} "* || $nodes == *" ${b%%:*} "* ]] && echo "$a $b"
     done < <(current_links) | sed "s/^$BPF_NODE:/Fdv-bpf:/; s/ $BPF_NODE:/ Fdv-bpf:/" > "$f.new"
     if ! grep -q . "$f.new"; then
@@ -3098,12 +3179,14 @@ start_rig() {
 cleanup() {
     trap - INT TERM EXIT
     ((TEST)) || save_vols
-    if [[ -n $BPF_PID ]] && kill "$BPF_PID" 2>/dev/null; then
+    local pid i
+    for pid in "${BPF_PIDS[@]}"; do
+        kill "$pid" 2>/dev/null || continue
         # an older filter build can hang when no audio flows - make sure
-        local i
-        for ((i=0; i<10; i++)); do kill -0 "$BPF_PID" 2>/dev/null || break; sleep 0.1; done
-        kill -KILL "$BPF_PID" 2>/dev/null
-    fi
+        for ((i=0; i<10; i++)); do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
+        kill -KILL "$pid" 2>/dev/null
+    done
+    rm -f "$FILTER_STATE" "$FILTER_STATE.now" "$FILTER_STATE.lock"
     [[ -n $RUN_LINKS ]] && rm -f "$RUN_LINKS"
     if ((STARTED_RIGCTLD)); then
         kill "$RIGCTLD_PID" 2>/dev/null
@@ -3135,6 +3218,7 @@ sleep 1
 remove_other_links
 restore_links
 restore_vols
+write_filter_state
 
 if ((TEST)); then
     check_links
@@ -3162,6 +3246,7 @@ if ((TEST)); then
 fi
 
 start_rig
+set_filter_command
 run_hook before-freedv
 # A hook can make nodes of its own (e.g. the panadapter's FDV_PAN), after
 # the restore above: give them their saved levels too

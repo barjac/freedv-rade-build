@@ -92,6 +92,24 @@ appear between the FDV_ boxes:
   "[Monitor]" outputs, the PC's built-in input), so they're moved out of
   the way there.
 
+### Changing the transmit filter
+
+A FreeDV build with both RADE V1 and V2 has **Tools > TX Filter**:
+
+- **Auto** uses the wide filter (675-2275Hz) for RADE V1, the 1k filter
+  (981-1956Hz) for RADE V2, and none in analog.
+- **Wide**, **1k** and **Off** stay in use whatever the mode, until FreeDV is
+  closed. They can be changed while transmitting, to compare them; there is
+  a gap of up to about 0.1s in the audio.
+
+The start script loads both filters for such a build and connects the one in
+use. The other uses next to no processor time. In a terminal,
+`~/freedv-rade-build/freedv-tx-filter off` (or `wide`, `1k`) does the same,
+and with nothing after it, it shows which is in use. Run freedv-rade-setup
+again to get this in a radio's start script made before it was added.
+
+The menu is greyed out if you chose no filter in the setup.
+
 ### A software radio (Quisk)
 
 If your radio is an SDR run by a program on this PC, such as **Quisk**,

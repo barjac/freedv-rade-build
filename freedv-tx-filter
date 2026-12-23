@@ -1,0 +1,115 @@
+#!/bin/bash
+# freedv-tx-filter: choose the transmit band-pass filter while FreeDV runs.
+#
+#   freedv-tx-filter wide|1k|off [MODE]
+#   freedv-tx-filter             show the one in use
+#
+#   wide  675-2275Hz (RADE V1)     1k  981-1956Hz (RADE V2)
+#   off   FreeDV's transmit audio straight to the radio
+#
+# FreeDV runs this from Tools > TX Filter; MODE is its mode (RADEV1, RADEV2
+# or ANALOG), only noted in $STATE.now. It can also be typed in a terminal.
+#
+# The start script written by freedv-rade-setup loads the filters and writes
+# $STATE: the ports that feed the filter ("in"), the radio's ("out"), and
+# each filter's PipeWire node. Only the filter in use is connected: PipeWire
+# doesn't run one with no links, so the spare takes no processor time.
+
+STATE="${XDG_RUNTIME_DIR:-/tmp}/freedv-tx-filter"
+
+fail() { echo "freedv-tx-filter: $1" >&2; exit 1; }
+
+[[ -f $STATE ]] || fail "no transmit filter is set up (it is while FreeDV runs from its start script)"
+if [[ -z $1 ]]; then
+    cat "$STATE.now" 2>/dev/null || echo unknown
+    exit 0
+fi
+want=$1 mode=$2
+[[ $want == wide || $want == 1k || $want == off ]] || fail "usage: freedv-tx-filter wide|1k|off"
+
+# One at a time
+exec 8>>"$STATE.lock"
+flock -w 10 8 || fail "another change is still going on"
+
+mapfile -t IN < <(sed -n 's/^in //p' "$STATE")
+mapfile -t OUT < <(sed -n 's/^out //p' "$STATE")
+NODES=" $(sed -n 's/^\(wide\|1k\) //p' "$STATE" | tr '\n' ' ')"
+((${#IN[@]} && ${#OUT[@]})) || fail "$STATE has no ports in it"
+
+current_links() {
+    pw-link -l 2>/dev/null | awk '
+        $0 !~ /\|/ { prev = $0; next }
+        /->/ { sub(/\|/, "", $0); gsub(/[ ]+->[ ]+/, " ", $0); print prev $0 }'
+}
+
+# pair "SRC PORTS" "DST PORTS" -> links "src dst": one port feeds them all;
+# several go by channel where both sides have the same ones (FL, FR)
+pair() {
+    local s d found=0
+    [[ $1 == *" "* || $1 == *$'\n'* ]] || { for d in $2; do echo "$1 $d"; done; return; }
+    for s in $1; do for d in $2; do
+        [[ ${s##*_} == "${d##*_}" ]] && { echo "$s $d"; found=1; }
+    done; done
+    ((found)) && return
+    for s in $1; do for d in $2; do echo "$s $d"; done; done
+}
+
+connect() {
+    local a b bad=0 now
+    while read -r a b; do [[ -n $b ]] && pw-link "$a" "$b" 2>/dev/null; done <<<"$1"
+    now=$(current_links)
+    while read -r a b; do
+        [[ -z $b ]] || grep -qxF "$a $b" <<<"$now" || bad=1
+    done <<<"$1"
+    return $bad
+}
+disconnect() {
+    local a b
+    while read -r a b; do [[ -n $b ]] && pw-link -d "$a" "$b" 2>/dev/null; done <<<"$1"
+}
+
+new_in="" new_out=""
+if [[ $want == off ]]; then
+    new_out=$(pair "${IN[*]}" "${OUT[*]}")
+else
+    node=$(sed -n "s/^$want //p" "$STATE")
+    [[ -n $node ]] || fail "the $want filter isn't loaded"
+    ports=$({ pw-link -i; pw-link -o; } 2>/dev/null | grep "^$node:")
+    fin=$(grep ":input_" <<<"$ports") fout=$(grep ":output_" <<<"$ports")
+    [[ -n $fin && -n $fout ]] || fail "the $want filter ($node) isn't running"
+    new_in=$(pair "${IN[*]}" "$fin")
+    new_out=$(pair "$fout" "${OUT[*]}")
+fi
+
+# What's there now: links from FreeDV or a filter to the radio, and from
+# FreeDV to the filters. Any others are left alone.
+old_in="" old_out=""
+while read -r a b; do
+    if [[ " ${OUT[*]} " == *" $b "* && ( " ${IN[*]} " == *" $a "* || $NODES == *" ${a%%:*} "* ) ]]; then
+        old_out+="$a $b"$'\n'
+    elif [[ $NODES == *" ${b%%:*} "* && " ${IN[*]} " == *" $a "* ]]; then
+        old_in+="$a $b"$'\n'
+    fi
+done < <(current_links)
+drop_in=$(grep -vxF -- "$new_in" <<<"$old_in")
+[[ -z $new_in ]] && drop_in=$old_in
+drop_out=$(grep -vxF -- "$new_out" <<<"$old_out")
+
+# Feed the new filter first, so it's already full of audio when it takes
+# over, and never have both joined to the radio (that would add up).
+if [[ -n $new_in ]] && ! connect "$new_in"; then
+    [[ $old_in == *"$new_in"* ]] || disconnect "$new_in"
+    fail "couldn't connect FreeDV to the $want filter; nothing changed"
+fi
+[[ -n $new_in && $old_in != *"$new_in"* ]] && sleep 0.15
+disconnect "$drop_out"
+if ! connect "$new_out"; then
+    disconnect "$new_out"
+    connect "$old_out"
+    [[ -n $new_in && $old_in != *"$new_in"* ]] && disconnect "$new_in"
+    fail "couldn't connect the $want filter to the radio; put back as it was"
+fi
+disconnect "$drop_in"
+
+echo "$want${mode:+ $mode}" > "$STATE.now"
+echo "Transmit filter: $want"
