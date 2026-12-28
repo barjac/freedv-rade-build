@@ -47,7 +47,10 @@ die() { echo "freedv-slot: $*" >&2; exit 1; }
 # through the link, so repointing it underneath them would mix two slots.
 busy() {
     local p
-    p=$(pgrep -af '^([^ ]*/)?src/freedv( |$)|^[^ ]*bash [^ ]*freedv-rade-(update|build)( |$)' | command grep -v pgrep)
+    # (Copies started by FreeDV's own GUI tests, with -testport, run from
+    # their build folder, not through the link, so they don't count.)
+    p=$(pgrep -af '^([^ ]*/)?src/freedv( |$)|^[^ ]*bash [^ ]*freedv-rade-(update|build)( |$)' |
+        command grep -v -e pgrep -e ' -testport ')
     if [[ -n "$p" ]]; then
         echo "$p"
         return 0
