@@ -332,8 +332,8 @@ is_rade_v2() { grep -q 'RADE_MODE_V2'; }
 # dual (both, chosen in FreeDV's Tools > RADE Version menu).
 rade_version_of() {
     local text; text=$(cat)
-    if ! is_rade_v2 <<< "$text"; then echo v1
-    elif grep -qw 'isV1' <<< "$text"; then echo dual
+    if [[ $text != *RADE_MODE_V2* ]]; then echo v1
+    elif [[ $text == *isV1* || $text == *RadeVersion::V1* ]]; then echo dual
     else echo v2
     fi
 }
@@ -401,7 +401,7 @@ rade_v1_check() {
     # The choice to stay on V1 is out of date if a version with V2 has been
     # built since (e.g. from a PR).
     if [[ -f $rade_v1_file && -f $src/src/freedv_interface.cpp ]] \
-        && is_rade_v2 < "$src/src/freedv_interface.cpp"; then
+        && [[ $(rade_version_of < "$src/src/freedv_interface.cpp") != v1 ]]; then
         rm -f "$rade_v1_file"
     fi
 
@@ -423,7 +423,7 @@ rade_v1_check() {
 
     git -C "$src" fetch -q origin "$default" 2>/dev/null || return 0
     git -C "$src" show "origin/$default:src/freedv_interface.cpp" 2>/dev/null | is_rade_v2 || return 0
-    is_rade_v2 < "$src/src/freedv_interface.cpp" && return 0
+    [[ $(rade_version_of < "$src/src/freedv_interface.cpp") == v1 ]] || return 0
 
     rade_v1_asked=true
     echo
@@ -440,7 +440,7 @@ rade_v1_check() {
     # The newest V1 commit on master's own line of history.
     rade_v1_gui=""
     for c in $(git -C "$src" rev-list --first-parent --max-count=3000 "origin/$default"); do
-        if ! git -C "$src" show "$c:src/freedv_interface.cpp" 2>/dev/null | is_rade_v2; then
+        if [[ $(git -C "$src" show "$c:src/freedv_interface.cpp" 2>/dev/null | rade_version_of) == v1 ]]; then
             rade_v1_gui=$c
             break
         fi
