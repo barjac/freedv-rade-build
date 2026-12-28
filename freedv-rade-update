@@ -333,6 +333,38 @@ is_rade_v2() {
     [[ $text == *RADE_MODE_V2* && $text != *RadeVersion::V1* ]]
 }
 
+# Prints what the given freedv_interface.cpp text (on stdin) has: v1, v2, or
+# dual (both, chosen in FreeDV's Tools > RADE Version menu).
+rade_version_of() {
+    local text; text=$(cat)
+    if ! is_rade_v2 <<< "$text"; then echo v1
+    elif grep -qw 'isV1' <<< "$text"; then echo dual
+    else echo v2
+    fi
+}
+
+# rade_dual_check WAS NEW: asks before building a version with both RADE V1
+# and V2 over one without, and before the reverse. False = don't build.
+rade_dual_check() {
+    if [[ $2 == dual && $1 != dual ]]; then
+        echo
+        echo "  The FreeDV about to be built has both RADE V1 and RADE V2, so it"
+        echo "  can talk to V1 stations and to V2 stations, one version at a time."
+        echo "  It starts in V2. To change between V1 and V2 at any time, stop FreeDV"
+        echo "  (the Start/Stop button) and use its Tools > RADE Version menu."
+        echo "  There is nothing to choose now."
+        echo
+        confirm "Continue?" "[Y/n]" "Yy" "Nn"
+    elif [[ $1 == dual && $2 == v2 ]]; then
+        echo
+        echo "  *** The FreeDV you have now has both RADE V1 and RADE V2. ***"
+        echo "  The one about to be built has only RADE V2: with it you won't hear"
+        echo "  V1 stations, and they won't hear you."
+        echo
+        ! confirm "Build the V2-only version anyway?" "[N/y]" "Nn" "Yy"
+    fi
+}
+
 # Prints the backend commit to build with freedv-gui commit $1, or nothing
 # if that commit's backend is already fixed (a tag or a commit).
 rade_v1_backend_for() {
@@ -362,6 +394,14 @@ rade_v1_backend_for() {
 rade_v1_check() {
     local src="${basedir}/freedv-rade/freedv-gui" c
     [[ -d $src/.git ]] || return 0
+
+    # A version with both has V1 too, so there's no need to stay behind
+    # (rade_dual_check tells the user about it).
+    if git -C "$src" fetch -q origin "$default" 2>/dev/null \
+        && [[ $(git -C "$src" show "origin/$default:src/freedv_interface.cpp" 2>/dev/null | rade_version_of) == dual ]]; then
+        rm -f "$rade_v1_file"
+        return 0
+    fi
 
     if [[ -f $rade_v1_file ]]; then
         rade_v1_gui=$(sed -n 's/^gui=//p' "$rade_v1_file")
@@ -425,7 +465,7 @@ _bi_patches=()
 # version's PRs, branches and patches are in, before building it.)
 _rade_was=""
 if [[ -f src/freedv_interface.cpp ]]; then
-    is_rade_v2 < src/freedv_interface.cpp && _rade_was=v2 || _rade_was=v1
+    _rade_was=$(rade_version_of < src/freedv_interface.cpp)
 fi
 # The version built last (its merges and patches are commits), to go back to
 # if this update is cancelled, so the source matches the FreeDV in use.
@@ -727,19 +767,24 @@ fi
 # build that moves this FreeDV from RADE V1 to V2, unless that was already
 # asked about. Nothing has been built yet, so saying no leaves the FreeDV in
 # use as it was.
-if [[ $_rade_was == v1 ]] && ! $rade_v1_asked && is_rade_v2 < src/freedv_interface.cpp; then
+_rade_new=$(rade_version_of < src/freedv_interface.cpp)
+_rade_ok=true
+if [[ $_rade_was == v1 && $_rade_new == v2 ]] && ! $rade_v1_asked; then
     echo
     echo "  *** This build of FreeDV uses RADE V2; the one you have now uses V1. ***"
     echo "  RADE V2 can't talk to RADE V1 stations: with this build you won't"
     echo "  hear V1 stations, and they won't hear you."
     echo
-    if ! confirm "Build it anyway?" "[N/y]" "Yy" "Nn"; then
-        echo "Nothing was built: the FreeDV you have now is unchanged."
-        if [[ -n $_rade_prev_head ]]; then
-            git checkout -q --detach "$_rade_prev_head" && git clean -fdq
-        fi
-        return 3
+    confirm "Build it anyway?" "[N/y]" "Nn" "Yy" && _rade_ok=false
+elif [[ -n $_rade_was ]] && ! $rade_v1_asked; then
+    rade_dual_check "$_rade_was" "$_rade_new" || _rade_ok=false
+fi
+if ! $_rade_ok; then
+    echo "Nothing was built: the FreeDV you have now is unchanged."
+    if [[ -n $_rade_prev_head ]]; then
+        git checkout -q --detach "$_rade_prev_head" && git clean -fdq
     fi
+    return 3
 fi
 
 cd build_linux || exit 1
@@ -753,8 +798,10 @@ fi
 # CMake only re-runs a cached check if the cache entry is gone. Purge it
 # every run so it's always re-probed fresh; harmless no-op if it's not
 # cached or already correct.
+# FREEDV_BACKEND_GIT_TAG is cached too, so the freedv-backend version of an
+# earlier build would be used instead of the one this source asks for.
 if [[ -f CMakeCache.txt ]]; then
-    cmake -U WX_BUILT_FOR_GTK3 . >/dev/null 2>&1
+    cmake -U WX_BUILT_FOR_GTK3 -U FREEDV_BACKEND_GIT_TAG . >/dev/null 2>&1
 fi
 # Fast updates never re-run cmake with fresh -D flags (only build_linux.sh's
 # own from-scratch configure does), so an exported ENABLE_AUDIO_DIAG_LOGGING=1
@@ -1634,6 +1681,14 @@ if (( fastupdt == 1 )) || (( update == 1 )) || (( backup == 1 )) || (( restore =
 # Full re-build
         if (( update == 1 )); then
             rade_v1_check
+            _src="${basedir}/freedv-rade/freedv-gui"
+            if ! $rade_v1_asked && [[ -f $_src/src/freedv_interface.cpp ]] \
+                && git -C "$_src" cat-file -e "origin/$default:src/freedv_interface.cpp" 2>/dev/null \
+                && ! rade_dual_check "$(rade_version_of < "$_src/src/freedv_interface.cpp")" \
+                    "$(git -C "$_src" show "origin/$default:src/freedv_interface.cpp" | rade_version_of)"; then
+                echo "Nothing was built: the FreeDV you have now is unchanged."
+                pause_and_exit 1
+            fi
             echo -e "\nStarting full rebuild in 3 seconds. Please be patient this will take some time ..."
             sleep 3
             if RADE_V1_GUI="$rade_v1_gui" RADE_V1_BACKEND="$rade_v1_backend" freedv-rade-build/freedv-rade-build; then
