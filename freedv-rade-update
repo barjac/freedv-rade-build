@@ -398,6 +398,13 @@ rade_v1_check() {
         return 0
     fi
 
+    # The choice to stay on V1 is out of date if a version with V2 has been
+    # built since (e.g. from a PR).
+    if [[ -f $rade_v1_file && -f $src/src/freedv_interface.cpp ]] \
+        && is_rade_v2 < "$src/src/freedv_interface.cpp"; then
+        rm -f "$rade_v1_file"
+    fi
+
     if [[ -f $rade_v1_file ]]; then
         rade_v1_gui=$(sed -n 's/^gui=//p' "$rade_v1_file")
         rade_v1_backend=$(sed -n 's/^backend=//p' "$rade_v1_file")
