@@ -1,0 +1,17 @@
+diff --git a/cmake/BuildFreeDVBackend.cmake b/cmake/BuildFreeDVBackend.cmake
+index 75183cc2c..f42a26ce6 100644
+--- a/cmake/BuildFreeDVBackend.cmake
++++ b/cmake/BuildFreeDVBackend.cmake
+@@ -10,6 +10,12 @@ option(FREEDV_USE_SYSTEM_BACKEND
+ set(FREEDV_BACKEND_GIT_TAG "ms-rade-2-main" CACHE STRING
+     "freedv-backend branch, tag or commit to build, when not using an installed one")
+ 
++# LOCAL TEST ONLY (freedv/rade_c PR #50): rade_c with the RADE V2 decoder
++# retrained for longer echoes (NVIS). Only the decoder's weights differ from
++# rade_c main, which v3.1-dev builds; the transmitted signal is unchanged.
++set(RADE_C_URL "https://github.com/freedv/rade_c/archive/bd30f7ef92760804400574978ee66bfc3ee25ba2.tar.gz"
++    CACHE STRING "rade_c to build: rade_c PR #50 (V2 decoder retrained for longer echoes)" FORCE)
++
+ # Set when the backend built here also built librade (rather than using an
+ # installed one): its build directory, for finding and installing it.
+ set(rade_BINARY_DIR "")
