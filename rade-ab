@@ -1,0 +1,73 @@
+#!/bin/bash
+# rade-ab: decode one off-air RADE recording with the decoder of two (or
+# more) build slots, for side-by-side listening (e.g. in Audacity).
+#
+#   rade-ab [--v1] RECORDING SLOT SLOT...    e.g. rade-ab rec.wav t2 rv1test
+#
+# RECORDING is any audio file sox can read holding the received RADE
+# signal (the modem tones, e.g. a FreeDV "From Radio" recording).
+# Writes, next to it:
+#   NAME-SLOT.wav            decoded speech, one file per slot
+#   NAME-ab.wav              stereo: left = first slot, right = second
+# and prints how much of the recording each decoder was in sync for.
+#
+# Each slot's own librade is used (LD_LIBRARY_PATH), whichever slot
+# ~/freedv-rade points at. Nothing is changed in the slots. The slots
+# folder is found as freedv-slot finds it.
+#
+# Needs sox and python3.
+
+mode=--v2
+[[ $1 == --v1 ]] && { mode=; shift; }
+in=$1; shift
+[[ -f $in ]] || { sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+slots=("$@")
+(( ${#slots[@]} )) || { echo "Name the slots to compare, e.g.: rade-ab $in t2 rv1test"; exit 1; }
+
+LINK="$HOME/freedv-rade"
+LAST="$HOME/.freedv-slot"
+if [[ -n $FREEDV_SLOTS_DIR ]]; then
+    SLOTS_DIR=$FREEDV_SLOTS_DIR
+elif [[ -L $LINK ]]; then
+    SLOTS_DIR=$(dirname "$(readlink "$LINK")")
+elif [[ -n $(sed -n 2p "$LAST" 2>/dev/null) ]]; then
+    SLOTS_DIR=$(sed -n 2p "$LAST")
+elif [[ -d /rade-slots ]]; then
+    SLOTS_DIR=/rade-slots
+else
+    SLOTS_DIR="$HOME/freedv-slots"
+fi
+
+base=${in%.*}
+tmp=$(mktemp -d) || exit 1
+trap 'command rm -rf "$tmp"' EXIT
+
+# rade_rx_wav wants 8kHz 16-bit mono
+sox "$in" -r 8000 -c 1 -b 16 "$tmp/in8k.wav" || exit 1
+
+outs=()
+for s in "${slots[@]}"; do
+    lib=$SLOTS_DIR/$s/freedv-gui/build_linux/_deps/freedv_backend-build/rade_build/src
+    [[ -x $lib/rade_rx_wav ]] || { echo "slot $s: no rade_rx_wav in $lib"; exit 1; }
+    out=$base-$s.wav
+    LD_LIBRARY_PATH=$lib "$lib/rade_rx_wav" -v 0 $mode \
+        ${mode:+--write_state "$tmp/$s.state"} "$tmp/in8k.wav" "$out" 2> >(grep -v "^rade_open:" >&2) \
+        || { echo "slot $s: decode failed"; exit 1; }
+    outs+=("$out")
+    if [[ -n $mode && -s $tmp/$s.state ]]; then
+        python3 -c '
+import sys, array
+a = array.array("h"); a.frombytes(open(sys.argv[1], "rb").read())
+n = len(a); s = sum(1 for x in a if x)
+drops = sum(1 for i in range(1, n) if a[i-1] and not a[i])
+print(f"{sys.argv[2]:>10}: in sync {100*s/max(n,1):5.1f}% of symbols, lost sync {drops} time(s)  -> {sys.argv[3]}")
+' "$tmp/$s.state" "$s" "$out"
+    else
+        echo "$(printf '%10s' "$s"): -> $out"
+    fi
+done
+
+if (( ${#outs[@]} >= 2 )); then
+    sox -M "${outs[0]}" "${outs[1]}" "$base-ab.wav" 2>/dev/null \
+        && echo "    stereo: ${slots[0]} left, ${slots[1]} right -> $base-ab.wav"
+fi

@@ -157,6 +157,13 @@ If you have a very early clone of freedv-rade-build then you can update it as fo
 
 Just follow the prompts.
 
+## Comparing two builds' decoders (rade-ab)
+If you have more than one build slot (see freedv-slot), 'rade-ab' decodes the same off-air recording with each slot's RADE decoder, so you can listen to them side by side without restarting FreeDV:
+
+    'freedv-rade-build/rade-ab ~/FDV_FromRadio_....wav t2 rv1test'
+
+Record the received signal with FreeDV's Record From Radio. You get NAME-t2.wav and NAME-rv1test.wav, which can be dragged into Audacity as two lined-up tracks, and NAME-ab.wav (stereo, first slot left, second right). It also prints how much of the recording each decoder held sync for. Add '--v1' for a RADE V1 recording. It needs sox.
+
 If you hit a problem please open an issue here and attach the file: ~/freedv-rade-build/freedv-rade-build.log
 
 Please do not send issues related to freedv-rade-build to the upstream freedv-gui project! They are busy enough!
