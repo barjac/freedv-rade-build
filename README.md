@@ -162,7 +162,7 @@ If you have more than one build slot (see freedv-slot), 'rade-ab' decodes the sa
 
     'freedv-rade-build/rade-ab ~/FDV_FromRadio_....wav t2 rv1test'
 
-Record the received signal with FreeDV's Record From Radio. You get NAME-t2.wav and NAME-rv1test.wav, which can be dragged into Audacity as two lined-up tracks, and NAME-ab.wav (stereo, first slot left, second right). It also prints how much of the recording each decoder held sync for. Add '--v1' for a RADE V1 recording. It needs sox.
+Record the received signal with FreeDV's Record From Radio. You get NAME-t2.wav and NAME-rv1test.wav, which can be dragged into Audacity as two lined-up tracks, and NAME-ab.wav (stereo, first slot left, second right). It also prints how much of the recording each decoder held sync for. For RADE V2 it also writes NAME-t2-labels.txt (and one per slot): in Audacity use File > Import > Labels... to mark which part of the recording each stretch of speech came from, and each GAP where sync was lost (the decoder leaves those parts out). Add '--v1' for a RADE V1 recording. It needs sox.
 
 If you hit a problem please open an issue here and attach the file: ~/freedv-rade-build/freedv-rade-build.log
 
