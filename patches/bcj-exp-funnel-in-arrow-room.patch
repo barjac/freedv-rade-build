@@ -1,8 +1,8 @@
 diff --git a/src/gui/dialogs/freedv_reporter.cpp b/src/gui/dialogs/freedv_reporter.cpp
-index ce2f66a30..c793279d5 100644
+index 6fbe99257..4bac13679 100644
 --- a/src/gui/dialogs/freedv_reporter.cpp
 +++ b/src/gui/dialogs/freedv_reporter.cpp
-@@ -705,6 +705,11 @@ FreeDVReporterDialog::FreeDVReporterDialog(wxWindow* parent, wxWindowID id, cons
+@@ -737,6 +737,11 @@ FreeDVReporterDialog::FreeDVReporterDialog(wxWindow* parent, wxWindowID id, cons
      m_listSpots->Connect(wxEVT_DATAVIEW_COLUMN_HEADER_CLICK, wxDataViewEventHandler(FreeDVReporterDialog::OnColumnClick), NULL, this);
      m_listSpots->Connect(wxEVT_DATAVIEW_COLUMN_HEADER_RIGHT_CLICK, wxDataViewEventHandler(FreeDVReporterDialog::OnColumnHeaderRightClick), NULL, this);
      m_listSpots->Connect(wxEVT_DATAVIEW_COLUMN_REORDERED, wxDataViewEventHandler(FreeDVReporterDialog::OnColumnReordered), NULL, this);
@@ -14,7 +14,7 @@ index ce2f66a30..c793279d5 100644
      m_listSpots->Connect(wxEVT_SET_FOCUS, wxFocusEventHandler(FreeDVReporterDialog::OnSetFocus), NULL, this);
  
      m_statusMessage->Connect(wxEVT_TEXT, wxCommandEventHandler(FreeDVReporterDialog::OnStatusTextChange), NULL, this);
-@@ -2623,6 +2628,13 @@ void FreeDVReporterDialog::updateColumnFilterIndicators_()
+@@ -3319,6 +3324,13 @@ void FreeDVReporterDialog::updateColumnFilterIndicators_()
              column->SetWidth(wxCOL_WIDTH_AUTOSIZE);
          }
  #else
@@ -29,10 +29,10 @@ index ce2f66a30..c793279d5 100644
          bool change = hasFilter
              ? (!column->GetBitmapBundle().IsOk() || shown == columnFilterIcon_.end() || shown->second != icon)
 diff --git a/src/gui/util/ColumnHeaderTooltip.cpp b/src/gui/util/ColumnHeaderTooltip.cpp
-index 9c22abcaa..e30611790 100644
+index 9c22abcaa..f13dc5e70 100644
 --- a/src/gui/util/ColumnHeaderTooltip.cpp
 +++ b/src/gui/util/ColumnHeaderTooltip.cpp
-@@ -56,6 +56,26 @@ wxString GetColumnHeaderTooltip(wxDataViewColumn* column)
+@@ -56,6 +56,30 @@ wxString GetColumnHeaderTooltip(wxDataViewColumn* column)
  #endif // defined(__WXGTK__) && defined(HAS_GTK3)
  }
  
@@ -50,6 +50,10 @@ index 9c22abcaa..e30611790 100644
 +    {
 +        gtk_tree_view_column_set_sort_column_id(gtkColumn, wanted);
 +    }
++
++    // (With no sort column ID, GTK makes the heading unclickable too, which
++    // swallows its clicks: the right-click menu and sorting by it went.)
++    if (!gtk_tree_view_column_get_clickable(gtkColumn)) gtk_tree_view_column_set_clickable(gtkColumn, TRUE);
 +#else
 +    (void)column;
 +    (void)keep;
