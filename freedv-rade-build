@@ -99,7 +99,9 @@ builddir=freedv-rade
 clear
 echo "****************Welcome to freedv-rade--build *****************"
 echo -e "\nHello ${user}, you seem to be using ${PRETTY_NAME}\n"
-echo -e "Installation will be made into ${basedir}/${builddir}\n"
+_into="${basedir}/${builddir}"
+[[ -L "$_into" ]] && _into+=" (slot '$(basename "$(readlink "$_into")")': $(readlink -f "$_into"))"
+echo -e "Installation will be made into ${_into}\n"
 
 # Slot mode: ${basedir}/${builddir} is a symlink to a build slot (see
 # freedv-slot and mk-slot). This build replaces the selected slot's
@@ -110,9 +112,9 @@ if [[ -L "${basedir}/${builddir}" ]]; then
     _slot=$(basename "$(readlink "${basedir}/${builddir}")")
     _what="master"
     [[ -n $RADE_V1_GUI ]] && _what="the last RADE V1 version of master"
-    echo "This will overwrite slot '${_slot}' with ${_what}."
-    echo "Its config (freedv-${_slot}.conf) and slot.conf are kept, so its launcher will run"
-    echo "this build until you Update it with the slot's usual profile."
+    echo "This will replace the build in slot '${_slot}' with a fresh build of ${_what}."
+    echo "Its config (freedv-${_slot}.conf) and slot.conf are kept."
+    echo "Until you run Update with a profile, its launcher will start that new build."
     read -r -p "Continue? [N/y] " _ans
     [[ "$_ans" =~ ^[Yy]$ ]] || { echo "Aborted - slot '${_slot}' not changed."; exit 1; }
 fi
