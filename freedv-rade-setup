@@ -2734,14 +2734,15 @@ export FREEDV_RADE FREEDV_DUAL=$DUAL
 
 # The filter to start with: Fdv-bpf-1k for RADE V2, Fdv-bpf for V1. Its
 # PipeWire node is named after the program; the links file calls it Fdv-bpf
-# either way. A build with both modes gets the other one loaded as well, not
-# connected (PipeWire doesn't run it then), for freedv-tx-filter to change to.
+# either way. The other one is loaded as well, not connected (PipeWire
+# doesn't run it then), for freedv-tx-filter to change to: with a build of
+# both modes when the mode changes, and with any build from a desktop icon.
 BPF_SPARE=""
 if [[ $BPF != none && -n $BPF_BIN ]]; then
     BPF_BIN=${BPF_BIN%-1k}
-    ((DUAL)) && BPF_SPARE=$BPF_BIN-1k
+    BPF_SPARE=$BPF_BIN-1k
     if [[ $FREEDV_RADE == V2 ]]; then
-        ((DUAL)) && BPF_SPARE=$BPF_BIN
+        BPF_SPARE=$BPF_BIN
         BPF_BIN=$BPF_BIN-1k
     fi
 fi
