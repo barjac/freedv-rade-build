@@ -9,7 +9,15 @@
 # Writes, next to it:
 #   NAME-SLOT.wav            decoded speech, one file per slot
 #   NAME-ab.wav              stereo: left = first slot, right = second
+#   NAME-SLOT-labels.txt     (V2) Audacity labels for NAME-SLOT.wav and
+#                            NAME-ab.wav: File > Import > Labels...
 # and prints how much of the recording each decoder was in sync for.
+#
+# The decoder writes speech only while in sync, so the decoded files
+# leave out the parts of the recording where sync was lost. The labels
+# show which part of the recording each stretch came from, and mark
+# each GAP where a no-sync part was cut out. Both slots share the same
+# sync code, so their labels normally match.
 #
 # Each slot's own librade is used (LD_LIBRARY_PATH), whichever slot
 # ~/freedv-rade points at. Nothing is changed in the slots. The slots
@@ -20,7 +28,7 @@
 mode=--v2
 [[ $1 == --v1 ]] && { mode=; shift; }
 in=$1; shift
-[[ -f $in ]] || { sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+[[ -f $in ]] || { sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 slots=("$@")
 (( ${#slots[@]} )) || { echo "Name the slots to compare, e.g.: rade-ab $in t2 rv1test"; exit 1; }
 
@@ -55,13 +63,39 @@ for s in "${slots[@]}"; do
         || { echo "slot $s: decode failed"; exit 1; }
     outs+=("$out")
     if [[ -n $mode && -s $tmp/$s.state ]]; then
-        python3 -c '
-import sys, array
-a = array.array("h"); a.frombytes(open(sys.argv[1], "rb").read())
+        python3 - "$tmp/$s.state" "$s" "$out" "$tmp/in8k.wav" "$base-$s-labels.txt" <<'EOF'
+import sys, array, wave
+state, slot, out, inp, lab = sys.argv[1:]
+a = array.array("h"); a.frombytes(open(state, "rb").read())
 n = len(a); s = sum(1 for x in a if x)
-drops = sum(1 for i in range(1, n) if a[i-1] and not a[i])
-print(f"{sys.argv[2]:>10}: in sync {100*s/max(n,1):5.1f}% of symbols, lost sync {drops} time(s)  -> {sys.argv[3]}")
-' "$tmp/$s.state" "$s" "$out"
+with wave.open(inp) as w: t_in = w.getnframes() / w.getframerate()
+with wave.open(out) as w: t_out = w.getnframes() / w.getframerate()
+sym = t_in / max(n, 1)          # mean input time per symbol
+# Speech is only written while in sync (after a 50ms start-up), so the
+# decoded file has the out-of-sync parts cut out. Map each in-sync stretch
+# of the recording to where it lands in the decoded file.
+runs, i = [], 0
+while i < n:
+    j = i
+    while j < n and bool(a[j]) == bool(a[i]): j += 1
+    runs.append((bool(a[i]), i, j)); i = j
+labels, pos, first = [], 0.0, True
+for k, (sync, i, j) in enumerate(runs):
+    r0, r1 = i * sym, j * sym
+    if sync:
+        d = (j - i) * sym - (0.05 if first else 0)
+        labels.append((pos, pos + d, f"rec {r0:.1f}-{r1:.1f}s"))
+        pos += d; first = False
+    elif k and k < len(runs) - 1:
+        labels.append((pos, pos, f"GAP: no sync {r1 - r0:.1f}s (rec {r0:.1f}-{r1:.1f}s cut out)"))
+with open(lab, "w") as f:
+    for b, e, t in labels: f.write(f"{b:.3f}\t{e:.3f}\t{t}\n")
+drops = sum(1 for sync, i, j in runs[1:] if not sync)
+print(f"{slot:>10}: in sync {100*s/max(n,1):5.1f}% of symbols, lost sync {drops} time(s)  -> {out}")
+print(f"{'':>10}  labels -> {lab}")
+if abs(pos - t_out) > 0.3:
+    print(f"{'':>10}  (label times may drift: expected {pos:.1f}s of speech, got {t_out:.1f}s)")
+EOF
     else
         echo "$(printf '%10s' "$s"): -> $out"
     fi
