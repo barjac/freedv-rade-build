@@ -1,0 +1,11 @@
+# Test builds for FreeDV test campaigns, in .profiles format (one per line:
+# name | PR(s)/branch | patch(es) | custom name). Add them to your saved
+# profiles with:
+#   freedv-rade-update --add-profiles=testing
+# Only recipes whose name isn't already in .profiles are added.
+#
+# RADE V2 decoder retrained for longer echoes (NVIS), freedv-gui #1715.
+# The transmitted signal is unchanged; only receiving is different.
+# #1730 follows a rade_c branch: if new weights are announced, do a Full
+# rebuild (a fast Update keeps the copy it already has).
+RADE V2 echo-decoder test (v3.1-dev + #1730) | v3.1-dev pr:1730 |  |
