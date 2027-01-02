@@ -2737,7 +2737,7 @@ export FREEDV_RADE FREEDV_DUAL=$DUAL
 # of the links made for this run (see bypass_bpf_links). The saved links
 # keep the add-on filter, for builds without one of their own.
 BUILTIN_BPF=0
-if grep -qa 'TX filter: 1k (981-1956Hz)' "$FREEDV_BIN" 2>/dev/null; then
+if grep -qa 'TxBandpassStep' "$FREEDV_BIN" 2>/dev/null; then
     BUILTIN_BPF=1
     BPF=none
 fi
