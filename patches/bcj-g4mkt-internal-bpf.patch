@@ -1,0 +1,1160 @@
+From fea123110bf1cbf42bf41be2b0732a633f790ea2 Mon Sep 17 00:00:00 2001
+From: Barry Jackson <barjac@mageia.org>
+Date: Sat, 2 Jan 2027 13:05:06 +0000
+Subject: [PATCH] Built-in transmit band-pass filter (Tools > TX Filter)
+
+The filter between FreeDV and the radio was a separate program
+(freedv-rade-build's Fdv-bpf), changed through a command FreeDV ran.
+It's now a step in FreeDV's transmit pipeline (TxBandpassStep), right
+after the RADE modulator, at the modem's 8kHz: the same design as
+Fdv-bpf (Kaiser-windowed FIR, 100Hz transitions, -6dB at 675/2275Hz
+wide for RADE V1, 981/1956Hz 1k for RADE V2), 321 taps. Analog isn't
+filtered.
+
+Tools > TX Filter (Auto/Wide/1k/Off) sets it directly and at once,
+even while transmitting; Auto follows the RADE version. The BPF
+indicator under the mode is always shown. /Audio/txFilterCommand, the
+command process and the state-file polling are gone.
+
+Unit test: TxBandpassStepTest (response at the carriers and cut-offs,
+more than 60dB down outside, switching, clipping). The tx_filter and
+tx_filter_indicator GUI tests are rewritten for the built-in filter.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/config/FreeDVConfiguration.cpp       |   3 -
+ src/config/FreeDVConfiguration.h         |   1 -
+ src/freedv_interface.cpp                 |   6 +
+ src/freedv_interface.h                   |   7 +
+ src/main.cpp                             |   8 +-
+ src/main.h                               |  19 +-
+ src/ongui.cpp                            | 165 ++++--------------
+ src/pipeline/CMakeLists.txt              |   2 +
+ src/pipeline/TxBandpassStep.cpp          | 153 ++++++++++++++++
+ src/pipeline/TxBandpassStep.h            |  79 +++++++++
+ src/pipeline/test/TxBandpassStepTest.cpp | 211 +++++++++++++++++++++++
+ test/gui/test_main_window.py             | 199 ++++++++-------------
+ 12 files changed, 568 insertions(+), 285 deletions(-)
+ create mode 100644 src/pipeline/TxBandpassStep.cpp
+ create mode 100644 src/pipeline/TxBandpassStep.h
+ create mode 100644 src/pipeline/test/TxBandpassStepTest.cpp
+
+diff --git a/src/config/FreeDVConfiguration.cpp b/src/config/FreeDVConfiguration.cpp
+index f127cdf54..a1d429e30 100644
+--- a/src/config/FreeDVConfiguration.cpp
++++ b/src/config/FreeDVConfiguration.cpp
+@@ -59,7 +59,6 @@ FreeDVConfiguration::FreeDVConfiguration()
+     /* Misc. audio settings */
+     , fifoSizeMs("/Audio/fifoSize_ms", (int)FIFO_SIZE, ConfigChange::RESTARTS_AUDIO)
+     , radeVersion("/Audio/radeVersion", 2)
+-    , txFilterCommand("/Audio/txFilterCommand", wxT(""))
+     , transmitLevel("/Audio/transmitLevel", 0)
+     , transmitLevelV1("/Audio/transmitLevelV1", 1)
+     , tuneLevel("/Audio/tuneLevel", 0)
+@@ -174,7 +173,6 @@ void FreeDVConfiguration::load(wxConfigBase* config)
+     
+     load_(config, fifoSizeMs);
+     load_(config, radeVersion);
+-    load_(config, txFilterCommand);
+     load_(config, transmitLevel);
+     load_(config, transmitLevelV1);
+     load_(config, tuneLevel);
+@@ -332,7 +330,6 @@ void FreeDVConfiguration::save(wxConfigBase* config)
+     
+     save_(config, fifoSizeMs);
+     save_(config, radeVersion);
+-    save_(config, txFilterCommand);
+     save_(config, transmitLevel);
+     save_(config, transmitLevelV1);
+     save_(config, tuneLevel);
+diff --git a/src/config/FreeDVConfiguration.h b/src/config/FreeDVConfiguration.h
+index 0951c6f18..76ca37d6d 100644
+--- a/src/config/FreeDVConfiguration.h
++++ b/src/config/FreeDVConfiguration.h
+@@ -68,7 +68,6 @@ public:
+     
+     ConfigurationDataElement<int> fifoSizeMs;
+     ConfigurationDataElement<int> radeVersion; // 1 or 2
+-    ConfigurationDataElement<wxString> txFilterCommand; // see MainFrame::updateTxFilter_()
+     ConfigurationDataElement<int> transmitLevel;
+     ConfigurationDataElement<int> transmitLevelV1; // RADE V1's; above 0 until set
+     ConfigurationDataElement<int> tuneLevel;
+diff --git a/src/freedv_interface.cpp b/src/freedv_interface.cpp
+index f038597e6..08f070f84 100644
+--- a/src/freedv_interface.cpp
++++ b/src/freedv_interface.cpp
+@@ -32,6 +32,7 @@
+ #include "main.h"
+ #include "pipeline/RADEReceiveStep.h"
+ #include "pipeline/RADETransmitStep.h"
++#include "pipeline/TxBandpassStep.h"
+ #include "pipeline/AudioPipeline.h"
+ #include "pipeline/BandwidthExpandStep.h"
+ #include "pipeline/EitherOrStep.h"
+@@ -55,6 +56,7 @@ FreeDVInterface::FreeDVInterface() :
+     modemStatsList_(nullptr),
+     rade_(nullptr),
+     radeVersion_(RadeVersion::V2),
++    txBandpass_(0),
+     speechDec_(nullptr),
+     speechEnc_(nullptr),
+     radeTxStep_(nullptr),
+@@ -427,6 +429,10 @@ IPipelineStep* FreeDVInterface::createTransmitPipeline(
+         
+     auto pipeline = new AudioPipeline(inputSampleRate, outputSampleRate);
+     pipeline->appendPipelineStep(radeTxStep_);
++
++    // The transmit band-pass filter, at the modem's own rate (8kHz), before
++    // the signal's resampled for the sound card.
++    pipeline->appendPipelineStep(new TxBandpassStep(radeTxStep_->getOutputSampleRate(), &txBandpass_));
+     return pipeline;
+ }
+ 
+diff --git a/src/freedv_interface.h b/src/freedv_interface.h
+index 51e199b26..dc12462c2 100644
+--- a/src/freedv_interface.h
++++ b/src/freedv_interface.h
+@@ -69,6 +69,12 @@ public:
+     void setRadeVersion(RadeVersion version);
+     RadeVersion getRadeVersion() const { return radeVersion_.load(std::memory_order_acquire); }
+ 
++    // The transmit band-pass filter after the modem (TxBandpassStep::Mode:
++    // off, wide or 1k). It can be changed at any time, even while
++    // transmitting: the transmit pipeline reads it for each block.
++    void setTxBandpass(int mode) { txBandpass_.store(mode, std::memory_order_relaxed); }
++    int getTxBandpass() const { return txBandpass_.load(std::memory_order_relaxed); }
++
+     const char* getCurrentModeStr() const;
+     const char* getCurrentTxModeStr() const;
+     
+@@ -153,6 +159,7 @@ private:
+     // Start/Stop worker threads.
+     std::atomic<struct rade*> rade_;
+     std::atomic<RadeVersion> radeVersion_;
++    std::atomic<int> txBandpass_;
+     rade_speech_dec* speechDec_;
+     rade_speech_enc* speechEnc_;
+     RADETransmitStep *radeTxStep_;
+diff --git a/src/main.cpp b/src/main.cpp
+index acc7577c2..1749db47d 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -1282,6 +1282,8 @@ void MainFrame::loadConfiguration_()
+     // are shown.)
+     freedvInterface.setRadeVersion(
+         wxGetApp().appConfiguration.radeVersion == 1 ? FreeDVInterface::RadeVersion::V1 : FreeDVInterface::RadeVersion::V2);
++    // The transmit filter for it (Tools > TX Filter starts at Auto).
++    updateTxFilter_();
+ 
+     g_txLevel = savedTxLevel_();
+     float dbLoss = g_txLevel / 10.0;
+@@ -1693,9 +1695,6 @@ MainFrame::MainFrame(wxWindow *parent) : TopFrame(parent, wxID_ANY, wxT("FreeDV
+     Bind(wxEVT_TIMER, &MainFrame::OnPttKeyPollTimer, this, ID_TIMER_PTT_KEY_POLL);
+     m_groupBoxTintPollTimer.SetOwner(this, ID_TIMER_GROUPBOX_TINT_POLL);
+     Bind(wxEVT_TIMER, &MainFrame::OnGroupBoxTintPollTimer, this, ID_TIMER_GROUPBOX_TINT_POLL);
+-    txFilterPollTimer_.SetOwner(this, ID_TIMER_TX_FILTER_POLL);
+-    Bind(wxEVT_TIMER, [this](wxTimerEvent&) { refreshTxFilterIndicator_(); }, ID_TIMER_TX_FILTER_POLL);
+-    txFilterPollTimer_.Start(1000, wxTIMER_CONTINUOUS);
+ #endif
+     
+     // Create voice keyer popup menu.
+@@ -2262,9 +2261,6 @@ MainFrame::~MainFrame()
+     // The configuration outlives this window.
+     wxGetApp().appConfiguration.onChanged.clear();
+ 
+-    abandonTxFilterCommand_();
+-    txFilterPollTimer_.Stop();
+-
+     // Close the frequency list now if it's open. Otherwise ~wxComboCtrlBase()
+     // closes it once this window is partly destroyed, and on macOS working out
+     // where the mouse is then asserts ("TopLevel Window missing").
+diff --git a/src/main.h b/src/main.h
+index ee9042881..9c0df294f 100644
+--- a/src/main.h
++++ b/src/main.h
+@@ -129,7 +129,6 @@ enum {
+         ID_TIMER_TOT_WARNING,   // Polls remaining TOT time to show warning
+         ID_TIMER_PTT_KEY_POLL,  // Polls physical PTT key state after a forced TX stop
+         ID_TIMER_AUDIO_DEVICE_MOVED, // Waits for the rest of a group of audio device moves
+-        ID_TIMER_TX_FILTER_POLL, // Reads which transmit filter is in use
+         ID_TIMER_GROUPBOX_TINT_POLL, // Backstop poll for group box tint on system theme changes
+      };
+ 
+@@ -794,20 +793,12 @@ class MainFrame : public TopFrame
+         void exportConfiguration_(wxConfigBase* config);
+         void setConfiguration_(wxConfigBase* config);
+ 
+-        // Tools > TX Filter (all on the UI thread). The choice isn't saved:
+-        // it's Auto at each launch.
+-        class TxFilterProcess;
+-        void updateTxFilter_(bool tellUser = false);
+-        void abandonTxFilterCommand_();
+-        void onTxFilterCommandEnded_(bool ok, const wxString& output);
++        // Tools > TX Filter (all on the UI thread): FreeDV's own transmit
++        // band-pass filter (TxBandpassStep). The choice isn't saved: it's
++        // Auto at each launch.
++        void updateTxFilter_();
+         int txFilterChoice_ = ID_TX_FILTER_AUTO;
+-        TxFilterProcess* txFilterProcess_ = nullptr; // while the command runs
+-        bool txFilterAgain_ = false;                 // something changed meanwhile
+-        bool txFilterTellUser_ = false;
+-        // The transmit filter in use, shown under the mode: read each second
+-        // from the file the command (or anything else that changes it, e.g.
+-        // a desktop icon) writes, so that it's always the one really in use.
+-        wxTimer txFilterPollTimer_;
++        // The transmit filter in use, shown under the mode.
+         wxString txFilterShown_;
+         void refreshTxFilterIndicator_();
+ 
+diff --git a/src/ongui.cpp b/src/ongui.cpp
+index 28e423e69..c8fcb1bce 100644
+--- a/src/ongui.cpp
++++ b/src/ongui.cpp
+@@ -5,7 +5,6 @@
+ */
+ 
+ #include <sstream>
+-#include <fstream>
+ #include <iomanip>
+ #include <locale>
+ #include <cmath>
+@@ -27,6 +26,7 @@
+ #include "gui/dialogs/log_entry.h"
+ #include "gui/util/FrequencyOps.h"
+ #include "gui/util/FrequencyListText.h"
++#include "pipeline/TxBandpassStep.h"
+ 
+ #if defined(WIN32)
+ #include "rig_control/omnirig/OmniRigController.h"
+@@ -247,174 +247,74 @@ void MainFrame::OnToolsRadeVersionUI(wxUpdateUIEvent& event)
+ }
+ 
+ //-------------------------------------------------------------------------
+-// Tools > TX Filter: the band-pass filter between FreeDV and the radio. It's
+-// a separate program, so a command (/Audio/txFilterCommand, set by the start
+-// script) changes it: COMMAND wide|1k|off RADEV1|RADEV2|ANALOG
++// Tools > TX Filter: FreeDV's transmit band-pass filter, after the modem
++// (TxBandpassStep): wide for RADE V1, 1k for RADE V2, or off. Auto picks the
++// one for the RADE version. Analog isn't filtered.
+ //-------------------------------------------------------------------------
+-class MainFrame::TxFilterProcess : public wxProcess
++void MainFrame::updateTxFilter_()
+ {
+-public:
+-    explicit TxFilterProcess(MainFrame* frame) : frame_(frame) { Redirect(); }
+-
+-    // The window's going: it's not to be told.
+-    void abandon() { frame_ = nullptr; }
+-
+-    void OnTerminate(int, int status) override
+-    {
+-        wxString output;
+-        for (auto stream : { GetInputStream(), GetErrorStream() })
+-        {
+-            wxStringOutputStream text(&output);
+-            if (stream != nullptr && stream->CanRead()) stream->Read(text);
+-        }
+-        output.Trim();
+-        if (frame_ != nullptr) frame_->onTxFilterCommandEnded_(status == 0, output);
+-        delete this;
+-    }
+-
+-private:
+-    MainFrame* frame_;
+-};
+-
+-void MainFrame::abandonTxFilterCommand_()
+-{
+-    if (txFilterProcess_ != nullptr)
+-    {
+-        txFilterProcess_->abandon();
+-        txFilterProcess_ = nullptr;
+-    }
+-}
+-
+-void MainFrame::updateTxFilter_(bool tellUser)
+-{
+-    wxString command = wxGetApp().appConfiguration.txFilterCommand;
+-    if (command.IsEmpty())
+-    {
+-        return;
+-    }
+-
+-    txFilterTellUser_ = txFilterTellUser_ || tellUser;
+-    if (txFilterProcess_ != nullptr)
+-    {
+-        // One at a time, so that the last choice is the one that stays.
+-        txFilterAgain_ = true;
+-        return;
+-    }
+-
+-    bool analog = g_analog.load(std::memory_order_relaxed) != 0;
+     bool isV1 = freedvInterface.getRadeVersion() == FreeDVInterface::RadeVersion::V1;
+-    wxString filter;
++    int mode;
+     switch (txFilterChoice_)
+     {
+-        case ID_TX_FILTER_WIDE: filter = "wide"; break;
+-        case ID_TX_FILTER_1K:   filter = "1k"; break;
+-        case ID_TX_FILTER_OFF:  filter = "off"; break;
+-        default:                filter = analog ? "off" : isV1 ? "wide" : "1k"; break;
+-    }
+-
+-    command += " " + filter + " " + (analog ? "ANALOG" : isV1 ? "RADEV1" : "RADEV2");
+-    log_info("Changing the TX filter: %s", (const char*)command.ToUTF8());
+-    txFilterProcess_ = new TxFilterProcess(this);
+-    wxLogNull noLog; // (a command that can't be run is reported below)
+-    if (wxExecute(command, wxEXEC_ASYNC, txFilterProcess_) == 0)
+-    {
+-        delete txFilterProcess_;
+-        onTxFilterCommandEnded_(false, _("The command couldn't be run."));
++        case ID_TX_FILTER_WIDE: mode = TxBandpassStep::WIDE; break;
++        case ID_TX_FILTER_1K:   mode = TxBandpassStep::NARROW; break;
++        case ID_TX_FILTER_OFF:  mode = TxBandpassStep::OFF; break;
++        default:                mode = isV1 ? TxBandpassStep::WIDE : TxBandpassStep::NARROW; break;
+     }
+-}
+-
+-void MainFrame::onTxFilterCommandEnded_(bool ok, const wxString& output)
+-{
+-    txFilterProcess_ = nullptr;
+-    if (txFilterAgain_)
++    if (mode != freedvInterface.getTxBandpass())
+     {
+-        txFilterAgain_ = false;
+-        updateTxFilter_();
+-        return;
++        log_info("TX filter: %s", mode == TxBandpassStep::WIDE ? "wide (675-2275Hz)" :
++                                  mode == TxBandpassStep::NARROW ? "1k (981-1956Hz)" : "off");
+     }
+-
+-    bool tellUser = txFilterTellUser_;
+-    txFilterTellUser_ = false;
++    freedvInterface.setTxBandpass(mode);
+     refreshTxFilterIndicator_();
+-    if (ok)
+-    {
+-        log_info("%s", (const char*)output.ToUTF8());
+-        return;
+-    }
+-    log_warn("The TX filter wasn't changed: %s", (const char*)output.ToUTF8());
+-    if (tellUser)
+-    {
+-        CallAfter([this, output]() {
+-            wxMessageBox(wxString::Format(_("The transmit filter wasn't changed.\n\n%s"), output),
+-                         _("TX Filter"), wxOK | wxICON_WARNING, this);
+-        });
+-    }
+ }
+ 
+ void MainFrame::OnToolsTxFilter(wxCommandEvent& event)
+ {
+     txFilterChoice_ = event.GetId();
+-    updateTxFilter_(true);
++    updateTxFilter_();
+ }
+ 
+ void MainFrame::OnToolsTxFilterUI(wxUpdateUIEvent& event)
+ {
+     event.Check(event.GetId() == txFilterChoice_);
+-    event.Enable(!wxGetApp().appConfiguration.txFilterCommand.get().IsEmpty());
+ }
+ 
+ void MainFrame::refreshTxFilterIndicator_()
+ {
+     if (m_textTxFilter == nullptr) return;
+ 
+-    // Shown only with a command to change the filter: without one, FreeDV
+-    // wasn't started from its icon, and there's no filter it knows of.
+-    // The command (freedv-tx-filter) notes the one in use in a file, as
+-    // "wide|1k|off [MODE]"; so does the start script, and anything else
+-    // that changes it (e.g. a desktop icon) goes through the command.
+-    bool show = !wxGetApp().appConfiguration.txFilterCommand.get().IsEmpty();
+-    wxString filter;
+-    if (show)
+-    {
+-        wxString path;
+-        if (!wxGetEnv("FREEDV_TX_FILTER_STATE", &path) || path.IsEmpty())
+-        {
+-            wxString dir;
+-            if (!wxGetEnv("XDG_RUNTIME_DIR", &dir) || dir.IsEmpty()) dir = "/tmp";
+-            path = dir + "/freedv-tx-filter.now";
+-        }
+-        std::ifstream file((const char*)path.mb_str());
+-        std::string word;
+-        if (file >> word) filter = wxString::FromUTF8(word);
+-    }
+-
+     bool analog = g_analog.load(std::memory_order_relaxed) != 0;
+     bool isV1 = freedvInterface.getRadeVersion() == FreeDVInterface::RadeVersion::V1;
++    int mode = freedvInterface.getTxBandpass();
+     wxString label;
+     wxString which;
+-    if (filter == "wide")
++    if (analog)
++    {
++        // Analog doesn't go through it.
++        label = _("Off");
++        which = _("Off (analog isn't filtered)");
++    }
++    else if (mode == TxBandpassStep::WIDE)
+     {
+         label = _("1.6kHz");
+         which = _("Wide (675-2275Hz), for RADE V1");
+     }
+-    else if (filter == "1k")
++    else if (mode == TxBandpassStep::NARROW)
+     {
+         label = _("1kHz");
+         which = _("1k (981-1956Hz), for RADE V2");
+     }
+-    else if (filter == "off")
++    else
+     {
+         label = _("Off");
+         which = _("Off (no filter)");
+     }
+-    else
+-    {
+-        label = wxString("?");
+-        which = _("not known");
+-    }
+ 
+     // The wrong one for the RADE version stands out.
+-    bool wrong = !analog && ((isV1 && filter == "1k") || (!isV1 && filter == "wide"));
++    bool wrong = !analog && ((isV1 && mode == TxBandpassStep::NARROW) || (!isV1 && mode == TxBandpassStep::WIDE));
+     wxString tip = wxString::Format(_("Transmit band-pass filter in use: %s."), which);
+     if (wrong)
+     {
+@@ -423,8 +323,9 @@ void MainFrame::refreshTxFilterIndicator_()
+     tip += "\n";
+     tip += _("Tools > TX Filter changes it (Auto picks the one for the mode).");
+ 
+-    wxString state = wxString::Format("%d|%s|%d|%s", show, label, wrong, tip);
++    wxString state = wxString::Format("%s|%d|%s", label, wrong, tip);
+     if (state == txFilterShown_) return;
++    bool first = txFilterShown_.IsEmpty();
+     txFilterShown_ = state;
+ 
+     m_textTxFilter->SetLabel(label);
+@@ -433,13 +334,13 @@ void MainFrame::refreshTxFilterIndicator_()
+     wxFont font = m_textTxFilter->GetFont();
+     font.SetWeight(wrong ? wxFONTWEIGHT_BOLD : wxFONTWEIGHT_NORMAL);
+     m_textTxFilter->SetFont(font);
+-    if (m_textTxFilter->IsShown() != show)
++    if (first)
+     {
+-        m_textTxFilter->Show(show);
+-        // Mode on the left with the filter, centred without it.
++        // Always shown: mode on the left with the filter.
++        m_textTxFilter->Show(true);
+         wxSizer* row = m_textTxFilter->GetContainingSizer();
+-        if (row != nullptr) row->Show((size_t)0, !show);
+-        if (syncBox != nullptr) syncBox->SetLabel(show ? _("Sync / BPF") : _("Sync"));
++        if (row != nullptr) row->Show((size_t)0, false);
++        if (syncBox != nullptr) syncBox->SetLabel(_("Sync / BPF"));
+     }
+     m_textTxFilter->GetParent()->Layout();
+     m_textTxFilter->Refresh();
+diff --git a/src/pipeline/CMakeLists.txt b/src/pipeline/CMakeLists.txt
+index e3cd907a2..1668b6f48 100644
+--- a/src/pipeline/CMakeLists.txt
++++ b/src/pipeline/CMakeLists.txt
+@@ -1,5 +1,6 @@
+ add_library(fdv_audio_pipeline_extra STATIC
+     BeepStep.cpp
++    TxBandpassStep.cpp
+     ComputeRfSpectrumStep.cpp
+     EqualizerStep.cpp
+     MixStep.cpp
+@@ -34,6 +35,7 @@ macro(DefinePipelineUnitTest utName)
+ endmacro()
+ 
+ DefinePipelineUnitTest(BeepStepTest)
++DefinePipelineUnitTest(TxBandpassStepTest)
+ DefinePipelineUnitTest(ComputeRfSpectrumStepTest)
+ DefinePipelineUnitTest(MixStepTest)
+ DefinePipelineUnitTest(PlaybackStepTest)
+diff --git a/src/pipeline/TxBandpassStep.cpp b/src/pipeline/TxBandpassStep.cpp
+new file mode 100644
+index 000000000..24a7dd9b6
+--- /dev/null
++++ b/src/pipeline/TxBandpassStep.cpp
+@@ -0,0 +1,153 @@
++//=========================================================================
++// Name:            TxBandpassStep.cpp
++// Purpose:         Transmit band-pass filter for the RADE modem signal.
++//
++// Authors:         Barry Jackson
++// License:
++//
++// All rights reserved.
++//
++// Redistribution and use in source and binary forms, with or without
++// modification, are permitted provided that the following conditions
++// are met:
++//
++// - Redistributions of source code must retain the above copyright
++// notice, this list of conditions and the following disclaimer.
++//
++// - Redistributions in binary form must reproduce the above copyright
++// notice, this list of conditions and the following disclaimer in the
++// documentation and/or other materials provided with the distribution.
++//
++// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
++// ``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
++// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
++// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER
++// OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
++// EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
++// PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
++// PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
++// LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
++// NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
++// SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
++//
++//=========================================================================
++#include <algorithm>
++#include <cassert>
++#include <cmath>
++#include <cstring>
++
++#include "TxBandpassStep.h"
++
++#ifndef M_PI
++    #define M_PI 3.1415926535897932384626433832795
++#endif
++
++static constexpr double TRANSITION_WIDTH = 100.0; // Hz
++static constexpr double KAISER_BETA = 6.76;        // about 70dB down outside
++
++static double BesselI0_(double x)
++{
++    double sum = 1.0, term = 1.0;
++    for (int k = 1; k < 50; k++)
++    {
++        double t = x / (2.0 * k);
++        term *= t * t;
++        sum += term;
++        if (term < 1e-12 * sum) break;
++    }
++    return sum;
++}
++
++std::vector<float> TxBandpassStep::Design(double sampleRate, double lowHz, double highHz)
++{
++    int numTaps = (int)(4.0 * sampleRate / TRANSITION_WIDTH);
++    if (numTaps % 2 == 0) numTaps++;
++    numTaps = std::clamp(numTaps, 51, 10001);
++
++    std::vector<float> taps(numTaps);
++    int m = (numTaps - 1) / 2;
++    double wc1 = 2.0 * M_PI * lowHz / sampleRate;
++    double wc2 = 2.0 * M_PI * highHz / sampleRate;
++    double i0Beta = BesselI0_(KAISER_BETA);
++    for (int n = 0; n < numTaps; n++)
++    {
++        int idx = n - m;
++        double ideal = idx == 0 ? (wc2 - wc1) / M_PI : (sin(wc2 * idx) - sin(wc1 * idx)) / (M_PI * idx);
++        double r = 2.0 * n / (numTaps - 1) - 1.0;
++        double window = BesselI0_(KAISER_BETA * sqrt(std::max(0.0, 1.0 - r * r))) / i0Beta;
++        taps[n] = (float)(ideal * window);
++    }
++    return taps;
++}
++
++TxBandpassStep::TxBandpassStep(int sampleRate, std::atomic<int>* mode)
++    : sampleRate_(sampleRate)
++    , mode_(mode)
++    , wideTaps_(Design(sampleRate, WIDE_LOW, WIDE_HIGH))
++    , narrowTaps_(Design(sampleRate, NARROW_LOW, NARROW_HIGH))
++    , history_((int)wideTaps_.size() - 1)
++{
++    assert(wideTaps_.size() == narrowTaps_.size());
++
++    // Pre-allocate so nothing is allocated while running: blocks are
++    // 20ms or so, and never more than a second (see execute()).
++    buffer_ = std::make_unique<float[]>(history_ + sampleRate_);
++    outputSamples_ = std::make_unique<short[]>(sampleRate_);
++    assert(buffer_ != nullptr && outputSamples_ != nullptr);
++    reset();
++}
++
++int TxBandpassStep::getInputSampleRate() const FREEDV_NONBLOCKING
++{
++    return sampleRate_;
++}
++
++int TxBandpassStep::getOutputSampleRate() const FREEDV_NONBLOCKING
++{
++    return sampleRate_;
++}
++
++short* TxBandpassStep::execute(short* inputSamples, int numInputSamples, int* numOutputSamples) FREEDV_NONBLOCKING
++{
++    numInputSamples = std::max(0, std::min(numInputSamples, sampleRate_));
++    *numOutputSamples = numInputSamples;
++
++    // The history always carries on, filtered or not, so a change of
++    // filter mid-over starts from the audio already sent.
++    float* buf = buffer_.get();
++    for (int i = 0; i < numInputSamples; i++)
++    {
++        buf[history_ + i] = inputSamples[i];
++    }
++
++    int mode = mode_ != nullptr ? mode_->load(std::memory_order_relaxed) : OFF;
++    short* out = outputSamples_.get();
++    if (mode == WIDE || mode == NARROW)
++    {
++        const float* taps = mode == WIDE ? wideTaps_.data() : narrowTaps_.data();
++        int numTaps = history_ + 1;
++        for (int i = 0; i < numInputSamples; i++)
++        {
++            // Symmetric taps, so no need to reverse them.
++            const float* x = buf + i;
++            float acc = 0.0f;
++            for (int k = 0; k < numTaps; k++)
++            {
++                acc += taps[k] * x[k];
++            }
++            out[i] = (short)std::clamp(lrintf(acc), -32768L, 32767L);
++        }
++    }
++    else
++    {
++        memcpy(out, inputSamples, numInputSamples * sizeof(short));
++    }
++
++    memmove(buf, buf + numInputSamples, history_ * sizeof(float));
++    return out;
++}
++
++void TxBandpassStep::reset() FREEDV_NONBLOCKING
++{
++    std::fill(buffer_.get(), buffer_.get() + history_ + sampleRate_, 0.0f);
++}
+diff --git a/src/pipeline/TxBandpassStep.h b/src/pipeline/TxBandpassStep.h
+new file mode 100644
+index 000000000..a661b6d5b
+--- /dev/null
++++ b/src/pipeline/TxBandpassStep.h
+@@ -0,0 +1,79 @@
++//=========================================================================
++// Name:            TxBandpassStep.h
++// Purpose:         Transmit band-pass filter for the RADE modem signal.
++//
++// Authors:         Barry Jackson
++// License:
++//
++// All rights reserved.
++//
++// Redistribution and use in source and binary forms, with or without
++// modification, are permitted provided that the following conditions
++// are met:
++//
++// - Redistributions of source code must retain the above copyright
++// notice, this list of conditions and the following disclaimer.
++//
++// - Redistributions in binary form must reproduce the above copyright
++// notice, this list of conditions and the following disclaimer in the
++// documentation and/or other materials provided with the distribution.
++//
++// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
++// ``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
++// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
++// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER
++// OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
++// EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
++// PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
++// PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
++// LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
++// NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
++// SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
++//
++//=========================================================================
++#ifndef AUDIO_PIPELINE__TX_BANDPASS_STEP_H
++#define AUDIO_PIPELINE__TX_BANDPASS_STEP_H
++
++#include <atomic>
++#include <memory>
++#include <vector>
++#include "IPipelineStep.h"
++
++// A linear-phase FIR band-pass on the modem's signal, before it's resampled
++// for the sound card: the same design as freedv-rade-build's Fdv-bpf
++// (Kaiser window, 100Hz transitions, -6dB points 50Hz outside the band the
++// RADE carriers occupy). Which one is used is read from *mode for each
++// block, so it can change while transmitting.
++class TxBandpassStep : public IPipelineStep
++{
++public:
++    enum Mode { OFF = 0, WIDE = 1, NARROW = 2 };
++
++    // -6dB points
++    static constexpr double WIDE_LOW = 675.0;    // RADE V1: carriers 750-2200Hz
++    static constexpr double WIDE_HIGH = 2275.0;
++    static constexpr double NARROW_LOW = 981.0;  // RADE V2: carriers 1062.5-1875Hz
++    static constexpr double NARROW_HIGH = 1956.0;
++
++    TxBandpassStep(int sampleRate, std::atomic<int>* mode);
++    virtual ~TxBandpassStep() = default;
++
++    virtual int getInputSampleRate() const FREEDV_NONBLOCKING override;
++    virtual int getOutputSampleRate() const FREEDV_NONBLOCKING override;
++    virtual short* execute(short* inputSamples, int numInputSamples, int* numOutputSamples) FREEDV_NONBLOCKING override;
++    virtual void reset() FREEDV_NONBLOCKING override;
++
++    // The filter's taps (Kaiser-windowed sinc), for the tests.
++    static std::vector<float> Design(double sampleRate, double lowHz, double highHz);
++
++private:
++    int sampleRate_;
++    std::atomic<int>* mode_;
++    std::vector<float> wideTaps_;
++    std::vector<float> narrowTaps_;
++    int history_;                          // taps - 1 (both designs are the same length)
++    std::unique_ptr<float[]> buffer_;      // history, then this block
++    std::unique_ptr<short[]> outputSamples_;
++};
++
++#endif // AUDIO_PIPELINE__TX_BANDPASS_STEP_H
+diff --git a/src/pipeline/test/TxBandpassStepTest.cpp b/src/pipeline/test/TxBandpassStepTest.cpp
+new file mode 100644
+index 000000000..f724d5600
+--- /dev/null
++++ b/src/pipeline/test/TxBandpassStepTest.cpp
+@@ -0,0 +1,211 @@
++#include <algorithm>
++#include <atomic>
++#include <cmath>
++#include <cstdio>
++#include <cstdlib>
++#include <vector>
++
++#include "../TxBandpassStep.h"
++#include "../../test/UnitTestCommon.h"
++
++namespace {
++
++constexpr int SAMPLE_RATE = 8000;   // RADE's modem rate
++constexpr int BLOCK = 160;          // 20ms
++constexpr double AMPLITUDE = 10000.0;
++
++// Gain in dB of a steady tone through the step (after the filter has filled).
++double gainDb(TxBandpassStep::Mode mode, double freq)
++{
++    std::atomic<int> m(mode);
++    TxBandpassStep step(SAMPLE_RATE, &m);
++    int total = SAMPLE_RATE, settle = SAMPLE_RATE / 4;
++    double inPower = 0, outPower = 0;
++    std::vector<short> in(BLOCK);
++    for (int start = 0; start < total; start += BLOCK)
++    {
++        for (int i = 0; i < BLOCK; i++)
++        {
++            in[i] = (short)lrint(AMPLITUDE * sin(2.0 * M_PI * freq * (start + i) / SAMPLE_RATE));
++        }
++        int n = 0;
++        short* out = step.execute(in.data(), BLOCK, &n);
++        if (start < settle) continue;
++        for (int i = 0; i < n; i++)
++        {
++            inPower += (double)in[i] * in[i];
++            outPower += (double)out[i] * out[i];
++        }
++    }
++    return 10.0 * log10((outPower + 1e-9) / inPower);
++}
++
++bool near(const char* what, double actual, double expected, double tolerance)
++{
++    if (fabs(actual - expected) <= tolerance) return true;
++    fprintf(stderr, "%s: %.2fdB, expected %.2f +/- %.2f\n", what, actual, expected, tolerance);
++    return false;
++}
++
++bool below(const char* what, double actual, double limit)
++{
++    if (actual < limit) return true;
++    fprintf(stderr, "%s: %.2fdB, expected below %.2f\n", what, actual, limit);
++    return false;
++}
++
++bool sampleRatesMatchConstructor()
++{
++    std::atomic<int> m(TxBandpassStep::OFF);
++    TxBandpassStep step(SAMPLE_RATE, &m);
++    return step.getInputSampleRate() == SAMPLE_RATE && step.getOutputSampleRate() == SAMPLE_RATE;
++}
++
++bool offPassesAudioUnchanged()
++{
++    std::atomic<int> m(TxBandpassStep::OFF);
++    TxBandpassStep step(SAMPLE_RATE, &m);
++    std::vector<short> in(BLOCK);
++    for (int i = 0; i < BLOCK; i++) in[i] = (short)(i * 97 - 8000);
++    int n = 0;
++    short* out = step.execute(in.data(), BLOCK, &n);
++    return n == BLOCK && std::equal(in.begin(), in.end(), out);
++}
++
++bool wideResponse()
++{
++    using M = TxBandpassStep;
++    bool ok = true;
++    ok &= near("wide 1475Hz (centre)", gainDb(M::WIDE, 1475), 0, 0.3);
++    ok &= near("wide 750Hz (lowest carrier)", gainDb(M::WIDE, 750), 0, 0.3);
++    ok &= near("wide 2200Hz (highest carrier)", gainDb(M::WIDE, 2200), 0, 0.3);
++    ok &= near("wide 675Hz (low cut-off)", gainDb(M::WIDE, M::WIDE_LOW), -6, 0.5);
++    ok &= near("wide 2275Hz (high cut-off)", gainDb(M::WIDE, M::WIDE_HIGH), -6, 0.5);
++    ok &= below("wide 500Hz", gainDb(M::WIDE, 500), -60);
++    ok &= below("wide 2500Hz", gainDb(M::WIDE, 2500), -60);
++    return ok;
++}
++
++bool narrowResponse()
++{
++    using M = TxBandpassStep;
++    bool ok = true;
++    ok &= near("1k 1468.75Hz (centre)", gainDb(M::NARROW, 1468.75), 0, 0.3);
++    ok &= near("1k 1062.5Hz (lowest carrier)", gainDb(M::NARROW, 1062.5), 0, 0.3);
++    ok &= near("1k 1875Hz (highest carrier)", gainDb(M::NARROW, 1875), 0, 0.3);
++    ok &= near("1k 981Hz (low cut-off)", gainDb(M::NARROW, M::NARROW_LOW), -6, 0.5);
++    ok &= near("1k 1956Hz (high cut-off)", gainDb(M::NARROW, M::NARROW_HIGH), -6, 0.5);
++    ok &= below("1k 750Hz (a V1 carrier)", gainDb(M::NARROW, 750), -60);
++    ok &= below("1k 2200Hz (a V1 carrier)", gainDb(M::NARROW, 2200), -60);
++    return ok;
++}
++
++bool sameLengthAsAddOnAt48k()
++{
++    // Fdv-bpf designs the same filter at 48kHz: 4 * 48000 / 100 + 1 taps.
++    return TxBandpassStep::Design(48000, TxBandpassStep::WIDE_LOW, TxBandpassStep::WIDE_HIGH).size() == 1921 &&
++           TxBandpassStep::Design(SAMPLE_RATE, TxBandpassStep::WIDE_LOW, TxBandpassStep::WIDE_HIGH).size() == 321;
++}
++
++bool changeTakesEffectOnNextBlock()
++{
++    std::atomic<int> m(TxBandpassStep::WIDE);
++    TxBandpassStep step(SAMPLE_RATE, &m);
++    std::vector<short> in(BLOCK);
++    double wideOut = 0, narrowOut = 0;
++    // A V1-only tone (800Hz) passes the wide filter, then not the 1k one.
++    for (int start = 0; start < SAMPLE_RATE; start += BLOCK)
++    {
++        if (start == SAMPLE_RATE / 2) m = TxBandpassStep::NARROW;
++        for (int i = 0; i < BLOCK; i++) in[i] = (short)lrint(AMPLITUDE * sin(2.0 * M_PI * 800.0 * (start + i) / SAMPLE_RATE));
++        int n = 0;
++        short* out = step.execute(in.data(), BLOCK, &n);
++        for (int i = 0; i < n; i++)
++        {
++            if (start >= SAMPLE_RATE / 4 && start < SAMPLE_RATE / 2) wideOut = std::max(wideOut, fabs((double)out[i]));
++            if (start >= SAMPLE_RATE * 3 / 4) narrowOut = std::max(narrowOut, fabs((double)out[i]));
++        }
++    }
++    if (wideOut > AMPLITUDE * 0.9 && narrowOut < AMPLITUDE * 0.01) return true;
++    fprintf(stderr, "800Hz peak: wide %.0f, then 1k %.0f\n", wideOut, narrowOut);
++    return false;
++}
++
++bool clipsInsteadOfWrapping()
++{
++    // A full-scale square wave in the passband (1333Hz) comes out of the
++    // filter above full scale; it must be clipped, not wrap round to the
++    // other sign. Every sample is checked against the filter worked out
++    // directly, with clipping.
++    std::atomic<int> m(TxBandpassStep::NARROW);
++    TxBandpassStep step(SAMPLE_RATE, &m);
++    auto taps = TxBandpassStep::Design(SAMPLE_RATE, TxBandpassStep::NARROW_LOW, TxBandpassStep::NARROW_HIGH);
++    std::vector<short> all;
++    std::vector<short> in(BLOCK);
++    int clipped = 0;
++    for (int start = 0; start < SAMPLE_RATE; start += BLOCK)
++    {
++        for (int i = 0; i < BLOCK; i++) in[i] = ((start + i) / 3) % 2 ? 32767 : -32768;
++        all.insert(all.end(), in.begin(), in.end());
++        int n = 0;
++        short* out = step.execute(in.data(), BLOCK, &n);
++        for (int i = 0; i < n; i++)
++        {
++            int idx = start + i;
++            double acc = 0;
++            for (int k = 0; k < (int)taps.size(); k++)
++            {
++                if (idx - k >= 0) acc += taps[k] * all[idx - k];
++            }
++            long expected = std::clamp(lrint(acc), -32768L, 32767L);
++            if (expected == 32767 || expected == -32768) clipped++;
++            if (labs(out[i] - expected) > 2)
++            {
++                fprintf(stderr, "sample %d: %d, expected %ld\n", idx, out[i], expected);
++                return false;
++            }
++        }
++    }
++    if (clipped > 0) return true;
++    fprintf(stderr, "nothing reached full scale\n");
++    return false;
++}
++
++bool resetClearsHistory()
++{
++    std::atomic<int> m(TxBandpassStep::WIDE);
++    TxBandpassStep step(SAMPLE_RATE, &m);
++    std::vector<short> loud(BLOCK, 20000), silence(BLOCK, 0);
++    int n = 0;
++    step.execute(loud.data(), BLOCK, &n);
++    step.reset();
++    short* out = step.execute(silence.data(), BLOCK, &n);
++    for (int i = 0; i < n; i++) if (out[i] != 0) return false;
++    return true;
++}
++
++bool truncatesBlocksLongerThanOneSecond()
++{
++    std::atomic<int> m(TxBandpassStep::WIDE);
++    TxBandpassStep step(SAMPLE_RATE, &m);
++    std::vector<short> in(SAMPLE_RATE * 2, 100);
++    int n = 0;
++    step.execute(in.data(), (int)in.size(), &n);
++    return n == SAMPLE_RATE;
++}
++
++}
++
++int main()
++{
++    executeTestCase("sampleRatesMatchConstructor", sampleRatesMatchConstructor);
++    executeTestCase("offPassesAudioUnchanged", offPassesAudioUnchanged);
++    executeTestCase("wideResponse", wideResponse);
++    executeTestCase("narrowResponse", narrowResponse);
++    executeTestCase("sameLengthAsAddOnAt48k", sameLengthAsAddOnAt48k);
++    executeTestCase("changeTakesEffectOnNextBlock", changeTakesEffectOnNextBlock);
++    executeTestCase("clipsInsteadOfWrapping", clipsInsteadOfWrapping);
++    executeTestCase("resetClearsHistory", resetClearsHistory);
++    executeTestCase("truncatesBlocksLongerThanOneSecond", truncatesBlocksLongerThanOneSecond);
++    return testResult();
++}
+diff --git a/test/gui/test_main_window.py b/test/gui/test_main_window.py
+index c707a7085..44f1209d4 100644
+--- a/test/gui/test_main_window.py
++++ b/test/gui/test_main_window.py
+@@ -547,144 +547,85 @@ def test_rade_version():
+ 
+ 
+ def test_tx_filter_indicator():
+-    """Under the mode, the transmit filter in use, read from the file the
+-    filter command keeps (FREEDV_TX_FILTER_STATE stands in for the one in
+-    $XDG_RUNTIME_DIR): whatever changes it, e.g. a desktop icon, it's
+-    shown, and the wrong one for the RADE version stands out. Without a
+-    command, it isn't shown."""
++    """Under the mode, FreeDV's own transmit filter in use: always shown, and
++    the wrong one for the RADE version stands out. Analog isn't filtered."""
+     narrow = "Tools/TX Filter/1k"
+-    folder = tempfile.mkdtemp(prefix="freedvtest-files-")
+-    try:
+-        state = os.path.join(folder, "freedv-tx-filter.now")
+-        script = os.path.join(folder, "filter.py")
+-        with open(script, "w") as f:
+-            f.write("import sys\n"
+-                    "open(%r, 'w').write(' '.join(sys.argv[1:]) + '\\n')\n" % state)
+-        command = "%s %s" % (sys.executable, script)
+-
+-        def wait_for(app, label, wrong=None):
+-            def now():
+-                widget = app.get("main.textTxFilter")
+-                return widget["shown"], widget["label"], widget.get("tooltip", "").startswith("Not the transmit filter")
+-            app.wait_until(lambda: now()[:2] == (True, label) and (wrong is None or now()[2] == wrong), 5,
+-                           "the TX filter shown to be %s%s" % (label, "" if wrong is None else " (wrong)" if wrong else ""))
+-
+-        env = {"FREEDV_TX_FILTER_STATE": state}
+-        with audio_devices():
+-            with freedvtest.start(settings=settings(Audio__txFilterCommand=command), env=env) as app:
+-                app.wait_for_window("main")
+-                # Nothing known yet: a question mark.
+-                wait_for(app, "?", wrong=False)
+-                app.menu("Tools/RADE Version/RADE V1")
+-                wait_for(app, "1.6kHz", wrong=False)
+-                app.menu("Tools/RADE Version/RADE V2")
+-                wait_for(app, "1kHz", wrong=False)
+-
+-                # Changed from outside FreeDV: the wide one with V2 stands out.
+-                with open(state, "w") as f:
+-                    f.write("wide RADEV1\n")
+-                wait_for(app, "1.6kHz", wrong=True)
+-
+-                # Auto with V1: wide, as it should be.
+-                app.menu("Tools/RADE Version/RADE V1")
+-                wait_for(app, "1.6kHz", wrong=False)
+-
+-                # 1k chosen with V1 stands out; Off doesn't.
+-                app.menu(narrow)
+-                wait_for(app, "1kHz", wrong=True)
+-                app.menu("Tools/TX Filter/Off")
+-                wait_for(app, "Off", wrong=False)
+-
+-                # The file gone: a question mark again.
+-                os.unlink(state)
+-                wait_for(app, "?", wrong=False)
+-                quit_and_check_log(app)
+ 
+-            # No command: not shown.
+-            with freedvtest.start(settings=settings(), env=env) as app:
+-                app.wait_for_window("main")
+-                time.sleep(1.5)
+-                check_equal(app.get("main.textTxFilter")["shown"], False, "TX filter shown without a command")
+-                quit_and_check_log(app)
+-    finally:
+-        shutil.rmtree(folder, ignore_errors=True)
++    def wait_for(app, label, wrong):
++        def now():
++            widget = app.get("main.textTxFilter")
++            return widget["shown"], widget["label"], widget.get("tooltip", "").startswith("Not the transmit filter")
++        app.wait_until(lambda: now() == (True, label, wrong), 5,
++                       "the TX filter shown to be %s%s" % (label, " (wrong)" if wrong else ""))
++
++    with audio_devices():
++        with freedvtest.start(settings=settings()) as app:
++            app.wait_for_window("main")
++            # Auto, V2 to begin with.
++            wait_for(app, "1kHz", wrong=False)
++            app.menu("Tools/RADE Version/RADE V1")
++            wait_for(app, "1.6kHz", wrong=False)
++
++            # 1k chosen with V1 stands out; Off doesn't.
++            app.menu(narrow)
++            wait_for(app, "1kHz", wrong=True)
++            app.menu("Tools/TX Filter/Off")
++            wait_for(app, "Off", wrong=False)
++
++            # Analog isn't filtered, whatever's chosen.
++            app.menu("Tools/TX Filter/Wide")
++            wait_for(app, "1.6kHz", wrong=False)
++            start_modem(app)
++            app.click("main.btnAnalog")
++            wait_for(app, "Off", wrong=False)
++            app.click("main.btnAnalog")
++            wait_for(app, "1.6kHz", wrong=False)
++            stop_modem(app)
++            quit_and_check_log(app)
+ 
+ 
+ def test_tx_filter():
+-    """Tools > TX Filter: runs the command that changes the filter between
+-    FreeDV and the radio. Auto goes by the mode; a choice stays until FreeDV
+-    is closed. Without a command it's greyed out."""
++    """Tools > TX Filter: FreeDV's own transmit band-pass filter, after the
++    modem. Auto goes by the RADE version; a choice stays until FreeDV is
++    closed. It can be changed at any time, even while transmitting."""
+     auto, wide, narrow, off = ["Tools/TX Filter/" + name for name in ("Auto", "Wide", "1k", "Off")]
+-    folder = tempfile.mkdtemp(prefix="freedvtest-files-")
+-    try:
+-        ran = os.path.join(folder, "ran")
+-        script = os.path.join(folder, "filter.py")
+-        with open(script, "w") as f:
+-            f.write("import sys, os, time\n"
+-                    "time.sleep(0.3)\n"
+-                    "if os.path.exists(%r): sys.exit('no such filter')\n"
+-                    "open(%r, 'a').write(' '.join(sys.argv[1:]) + '\\n')\n" % (os.path.join(folder, "fail"), ran))
+-        command = "%s %s" % (sys.executable, script)
+-
+-        def wait_for_last(app, expected):
+-            def last():
+-                return open(ran).read().splitlines()[-1] if os.path.exists(ran) else None
+-            app.wait_until(lambda: last() == expected, 5, "the filter to be changed to " + expected)
++    WIDE, NARROW, OFF = "TX filter: wide (675-2275Hz)", "TX filter: 1k (981-1956Hz)", "TX filter: off"
+ 
+-        with audio_devices():
+-            with freedvtest.start(settings=settings(Audio__txFilterCommand=command)) as app:
+-                app.wait_for_window("main")
+-                check_equal(app.menu_checked(auto), True, "Auto checked to begin with")
+-                app.menu("Tools/RADE Version/RADE V1")
+-                wait_for_last(app, "wide RADEV1")
+-                app.menu("Tools/RADE Version/RADE V2")
+-                wait_for_last(app, "1k RADEV2")
++    def wait_for_last(app, expected):
++        def last():
++            lines = [line for line in app.log().splitlines() if "TX filter: " in line]
++            return lines[-1] if lines else ""
++        app.wait_until(lambda: last().endswith(expected), 5, "the filter to be changed to " + expected)
+ 
+-                os.unlink(ran)
+-                start_modem(app)
+-                wait_for_last(app, "1k RADEV2")
+-                app.click("main.btnAnalog")
+-                wait_for_last(app, "off ANALOG")
+-                app.click("main.btnAnalog")
+-                wait_for_last(app, "1k RADEV2")
+-
+-                # While transmitting
+-                app.click("main.btnPTT")
+-                wait_for_transmit(app)
+-                app.menu(off)
+-                wait_for_last(app, "off RADEV2")
+-                check_equal((app.menu_checked(off), app.menu_checked(auto)), (True, False), "Off, Auto checked")
+-                app.menu(wide)
+-                wait_for_last(app, "wide RADEV2")
+-                app.click("main.btnPTT")
+-                wait_for_transmit(app, False)
+-
+-                # Several at once: the last one stays.
+-                for item in (off, narrow, wide, off):
+-                    app.menu(item)
+-                wait_for_last(app, "off RADEV2")
+-                time.sleep(1)
+-                wait_for_last(app, "off RADEV2")
+-
+-                # One that fails says so.
+-                open(os.path.join(folder, "fail"), "w").close()
+-                app.menu(narrow)
+-                app.wait_until(lambda: app.message_boxes(), 5, "the failure to be displayed")
+-                check("no such filter" in app.message_boxes(clear=True)[0]["message"], "The reason isn't displayed")
+-                stop_modem(app)
+-                quit_and_check_log(app)
+-                config = app.config_path
+-                check_equal(freedvtest.read_config(config).get("/Audio/txFilterCommand"), command, "Saved command")
++    with audio_devices():
++        with freedvtest.start(settings=settings()) as app:
++            app.wait_for_window("main")
++            check_equal(app.menu_checked(auto), True, "Auto checked to begin with")
++            for item in (auto, wide, narrow, off):
++                check_equal(app.menu_enabled(item), True, item + " enabled")
++            wait_for_last(app, NARROW)
++            app.menu("Tools/RADE Version/RADE V1")
++            wait_for_last(app, WIDE)
++            app.menu("Tools/RADE Version/RADE V2")
++            wait_for_last(app, NARROW)
++
++            # While transmitting
++            start_modem(app)
++            app.click("main.btnPTT")
++            wait_for_transmit(app)
++            app.menu(off)
++            wait_for_last(app, OFF)
++            check_equal((app.menu_checked(off), app.menu_checked(auto)), (True, False), "Off, Auto checked")
++            app.menu(wide)
++            wait_for_last(app, WIDE)
++            app.click("main.btnPTT")
++            wait_for_transmit(app, False)
+ 
+-            # No command
+-            with freedvtest.start(settings=settings()) as app:
+-                app.wait_for_window("main")
+-                for item in (auto, wide, narrow, off):
+-                    check_equal(app.menu_enabled(item), False, item + " enabled without a command")
+-                check_equal(app.menu_checked(auto), True, "Auto checked")
+-                quit_and_check_log(app)
+-    finally:
+-        shutil.rmtree(folder, ignore_errors=True)
++            # Back to Auto: 1k for V2.
++            app.menu(auto)
++            wait_for_last(app, NARROW)
++            stop_modem(app)
++            quit_and_check_log(app)
+ 
+ 
+ def receive(rade_version):
+-- 
+2.52.0
+
