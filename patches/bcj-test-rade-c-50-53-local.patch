@@ -1,0 +1,19 @@
+diff --git a/cmake/BuildFreeDVBackend.cmake b/cmake/BuildFreeDVBackend.cmake
+index eb64ba9f1..724d639e0 100644
+--- a/cmake/BuildFreeDVBackend.cmake
++++ b/cmake/BuildFreeDVBackend.cmake
+@@ -10,6 +10,14 @@ option(FREEDV_USE_SYSTEM_BACKEND
+ set(FREEDV_BACKEND_GIT_TAG "v2.0-dev" CACHE STRING
+     "freedv-backend branch, tag or commit to build, when not using an installed one")
+ 
++# LOCAL TEST ONLY: rade_c main with freedv/rade_c PRs #50 (RADE V2 decoder
++# retrained for longer echoes, bd30f7ef9) and #53 (V2 receiver keeps sync
++# through echoes over 4ms, c3e4cd515) merged, from a checkout on this
++# machine. The transmitted signal is unchanged; only receiving differs.
++# Once this patch is dropped, do a Full rebuild: the cached setting stays.
++set(RADE_C_URL "/home/baz/claude_scratch/rade_c-main+50+53" CACHE STRING
++    "rade_c to build: main + #50 + #53 (local test)" FORCE)
++
+ # Set when the backend built here also built librade (rather than using an
+ # installed one): its build directory, for finding and installing it.
+ set(rade_BINARY_DIR "")
