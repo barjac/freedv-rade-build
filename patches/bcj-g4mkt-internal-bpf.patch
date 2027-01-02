@@ -1,4 +1,4 @@
-From fea123110bf1cbf42bf41be2b0732a633f790ea2 Mon Sep 17 00:00:00 2001
+From 17c9e84f4892419db5350e4507f130b2eaeb3cc1 Mon Sep 17 00:00:00 2001
 From: Barry Jackson <barjac@mageia.org>
 Date: Sat, 2 Jan 2027 13:05:06 +0000
 Subject: [PATCH] Built-in transmit band-pass filter (Tools > TX Filter)
@@ -136,7 +136,7 @@ index 51e199b26..dc12462c2 100644
      rade_speech_enc* speechEnc_;
      RADETransmitStep *radeTxStep_;
 diff --git a/src/main.cpp b/src/main.cpp
-index acc7577c2..1749db47d 100644
+index fbccf7652..7eafe9bfb 100644
 --- a/src/main.cpp
 +++ b/src/main.cpp
 @@ -1282,6 +1282,8 @@ void MainFrame::loadConfiguration_()
@@ -169,7 +169,7 @@ index acc7577c2..1749db47d 100644
      // closes it once this window is partly destroyed, and on macOS working out
      // where the mouse is then asserts ("TopLevel Window missing").
 diff --git a/src/main.h b/src/main.h
-index ee9042881..9c0df294f 100644
+index 2e85db13c..4cfec7159 100644
 --- a/src/main.h
 +++ b/src/main.h
 @@ -129,7 +129,6 @@ enum {
@@ -180,7 +180,7 @@ index ee9042881..9c0df294f 100644
          ID_TIMER_GROUPBOX_TINT_POLL, // Backstop poll for group box tint on system theme changes
       };
  
-@@ -794,20 +793,12 @@ class MainFrame : public TopFrame
+@@ -795,20 +794,12 @@ class MainFrame : public TopFrame
          void exportConfiguration_(wxConfigBase* config);
          void setConfiguration_(wxConfigBase* config);
  
@@ -207,7 +207,7 @@ index ee9042881..9c0df294f 100644
          void refreshTxFilterIndicator_();
  
 diff --git a/src/ongui.cpp b/src/ongui.cpp
-index 28e423e69..c8fcb1bce 100644
+index 79e53b71b..bfcb31040 100644
 --- a/src/ongui.cpp
 +++ b/src/ongui.cpp
 @@ -5,7 +5,6 @@
@@ -226,7 +226,7 @@ index 28e423e69..c8fcb1bce 100644
  
  #if defined(WIN32)
  #include "rig_control/omnirig/OmniRigController.h"
-@@ -247,174 +247,74 @@ void MainFrame::OnToolsRadeVersionUI(wxUpdateUIEvent& event)
+@@ -290,174 +290,74 @@ void MainFrame::OnToolsRadeVersionUI(wxUpdateUIEvent& event)
  }
  
  //-------------------------------------------------------------------------
@@ -426,7 +426,7 @@ index 28e423e69..c8fcb1bce 100644
      wxString tip = wxString::Format(_("Transmit band-pass filter in use: %s."), which);
      if (wrong)
      {
-@@ -423,8 +323,9 @@ void MainFrame::refreshTxFilterIndicator_()
+@@ -466,8 +366,9 @@ void MainFrame::refreshTxFilterIndicator_()
      tip += "\n";
      tip += _("Tools > TX Filter changes it (Auto picks the one for the mode).");
  
@@ -437,7 +437,7 @@ index 28e423e69..c8fcb1bce 100644
      txFilterShown_ = state;
  
      m_textTxFilter->SetLabel(label);
-@@ -433,13 +334,13 @@ void MainFrame::refreshTxFilterIndicator_()
+@@ -476,13 +377,13 @@ void MainFrame::refreshTxFilterIndicator_()
      wxFont font = m_textTxFilter->GetFont();
      font.SetWeight(wrong ? wxFONTWEIGHT_BOLD : wxFONTWEIGHT_NORMAL);
      m_textTxFilter->SetFont(font);
@@ -937,10 +937,10 @@ index 000000000..f724d5600
 +    return testResult();
 +}
 diff --git a/test/gui/test_main_window.py b/test/gui/test_main_window.py
-index c707a7085..44f1209d4 100644
+index a145badc3..cdd616257 100644
 --- a/test/gui/test_main_window.py
 +++ b/test/gui/test_main_window.py
-@@ -547,144 +547,85 @@ def test_rade_version():
+@@ -558,144 +558,85 @@ def test_rade_version():
  
  
  def test_tx_filter_indicator():

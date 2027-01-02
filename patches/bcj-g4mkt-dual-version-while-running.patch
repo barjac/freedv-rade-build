@@ -1,0 +1,192 @@
+bcj-g4mkt-dual: Tools > RADE Version changes V1/V2 while running (from PR #1719 296aba302 + its GUI test).
+On bcj-g4mkt-dual d2318893d; freedv-gui commits 778a4291b + 06235a179 (local).
+
+diff --git a/src/main.cpp b/src/main.cpp
+index acc7577c2..fbccf7652 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -3269,6 +3269,7 @@ void MainFrame::performFreeDVOn_()
+         // This session starts with the settings as they are now: only
+         // changes from here on need applying to it.
+         pendingChangeEffects_ = 0;
++        pendingRadeVersion_ = 0;
+     });
+ 
+     g_State.store(0, std::memory_order_release);
+@@ -3386,6 +3387,7 @@ void MainFrame::performFreeDVOff_()
+         // Whatever Settings changed for this session goes with it: the next
+         // Start reads it all afresh.
+         pendingChangeEffects_ = 0;
++        pendingRadeVersion_ = 0;
+     });
+ #endif // _USE_TIMER
+     
+@@ -3924,6 +3926,14 @@ void MainFrame::applySettingsWhileRunning_(uint32_t effects)
+         stopModem_();
+ 
+         executeOnUiThreadAndWait_([&]() {
++            // Tools > RADE Version while running: the modem's down, so
++            // change it now (the radio's retuned if the dial moves).
++            if (pendingRadeVersion_ != 0)
++            {
++                auto version = pendingRadeVersion_ == 1 ? FreeDVInterface::RadeVersion::V1 : FreeDVInterface::RadeVersion::V2;
++                pendingRadeVersion_ = 0;
++                changeRadeVersion_(version, true);
++            }
+             startModem_();
+             canStart = validateSoundCardSetup();
+         });
+diff --git a/src/main.h b/src/main.h
+index ee9042881..2e85db13c 100644
+--- a/src/main.h
++++ b/src/main.h
+@@ -512,6 +512,7 @@ class MainFrame : public TopFrame
+         void OnToolsFilter( wxCommandEvent& event ) override;
+         void OnToolsRadeVersion( wxCommandEvent& event ) override;
+         void OnToolsRadeVersionUI( wxUpdateUIEvent& event ) override;
++        void changeRadeVersion_(FreeDVInterface::RadeVersion version, bool retuneRig);
+         void OnToolsTxFilter( wxCommandEvent& event ) override;
+         void OnToolsTxFilterUI( wxUpdateUIEvent& event ) override;
+         void OnToolsSetupWizard(wxCommandEvent& event) override;
+@@ -837,6 +838,9 @@ class MainFrame : public TopFrame
+         // (ConfigChange::Effect flags), from FreeDVConfiguration::onChanged.
+         // UI thread only, like applyingSettings_.
+         uint32_t pendingChangeEffects_ = 0;
++        // Tools > RADE Version picked while running (1 or 2; 0 = none): changed
++        // as the modem restarts in applySettingsWhileRunning_(). UI thread only.
++        int pendingRadeVersion_ = 0;
+         bool applyingSettings_ = false;
+ 
+         void onSettingsChanged_(uint32_t effects);
+diff --git a/src/ongui.cpp b/src/ongui.cpp
+index 28e423e69..79e53b71b 100644
+--- a/src/ongui.cpp
++++ b/src/ongui.cpp
+@@ -183,17 +183,41 @@ void MainFrame::OnToolsFilter(wxCommandEvent& event)
+ }
+ 
+ //-------------------------------------------------------------------------
+-// OnToolsRadeVersion(): Tools > RADE Version. Only while stopped (greyed out
+-// otherwise).
++// OnToolsRadeVersion(): Tools > RADE Version. While running, the modem is
++// restarted with the other version the way it is for new audio settings:
++// the rig connection, FreeDV Reporter and the session stay as they are.
++// Not while transmitting (greyed out then).
+ //-------------------------------------------------------------------------
+ void MainFrame::OnToolsRadeVersion(wxCommandEvent& event)
+ {
+     auto version = event.GetId() == ID_RADE_V1 ? FreeDVInterface::RadeVersion::V1 : FreeDVInterface::RadeVersion::V2;
+-    if (version == freedvInterface.getRadeVersion() || m_RxRunning.load(std::memory_order_acquire))
++    if (version == freedvInterface.getRadeVersion())
+     {
+         return;
+     }
+ 
++    if (m_RxRunning.load(std::memory_order_acquire))
++    {
++        if (applyingSettings_ || onOffInProgress_ || terminating_ || isTransmitBusy_())
++        {
++            return;
++        }
++        log_info("Changing RADE version while running");
++        pendingRadeVersion_ = version == FreeDVInterface::RadeVersion::V1 ? 1 : 2;
++        pendingChangeEffects_ |= ConfigChange::RESTARTS_AUDIO;
++        tryApplyPendingSettings_();
++        return;
++    }
++
++    changeRadeVersion_(version, false);
++}
++
++//-------------------------------------------------------------------------
++// changeRadeVersion_(): with the modem stopped. retuneRig: the session is
++// running, so the radio is moved if the dial moves (at Start otherwise).
++//-------------------------------------------------------------------------
++void MainFrame::changeRadeVersion_(FreeDVInterface::RadeVersion version, bool retuneRig)
++{
+     auto& config = wxGetApp().appConfiguration;
+     uint64_t oldDial = config.reportingConfiguration.reportingFrequency;
+     uint64_t centre = wxGetApp().frequencyDisplay().centreForDial(oldDial);
+@@ -215,6 +239,17 @@ void MainFrame::OnToolsRadeVersion(wxCommandEvent& event)
+         {
+             config.reportingConfiguration.reportingFrequency = newDial;
+             wxGetApp().forgetFollowedSidebandUnlessAt(newDial);
++
++            auto rigController = snapshotRigFrequencyController();
++            if (retuneRig && rigController != nullptr &&
++                (config.rigControlConfiguration.hamlibEnableFreqModeChanges || config.rigControlConfiguration.hamlibEnableFreqChangesOnly))
++            {
++                rigController->setFrequency(newDial);
++                if (config.rigControlConfiguration.hamlibEnableFreqModeChanges)
++                {
++                    rigController->setMode(getCurrentMode_());
++                }
++            }
+         }
+     }
+     config.save(pConfig);
+@@ -227,7 +262,15 @@ void MainFrame::OnToolsRadeVersion(wxCommandEvent& event)
+     }
+     // (FreeDV Reporter stays connected while stopped. The other reporters are
+     // made on Start.)
+-    if (wxGetApp().m_sharedReporterObject)
++    if (retuneRig)
++    {
++        for (auto& reporter : wxGetApp().m_reporters)
++        {
++            reporter->transmit(freedvInterface.getCurrentTxModeStr(), false);
++            reporter->freqChange(config.reportingConfiguration.reportingFrequency);
++        }
++    }
++    else if (wxGetApp().m_sharedReporterObject)
+     {
+         wxGetApp().m_sharedReporterObject->transmit(freedvInterface.getCurrentTxModeStr(), false);
+         wxGetApp().m_sharedReporterObject->freqChange(config.reportingConfiguration.reportingFrequency);
+@@ -243,7 +286,7 @@ void MainFrame::OnToolsRadeVersionUI(wxUpdateUIEvent& event)
+ {
+     bool isV1 = freedvInterface.getRadeVersion() == FreeDVInterface::RadeVersion::V1;
+     event.Check((event.GetId() == ID_RADE_V1) == isV1);
+-    event.Enable(!m_RxRunning.load(std::memory_order_acquire) && !applyingSettings_ && m_togBtnOnOff->IsEnabled());
++    event.Enable(!applyingSettings_ && m_togBtnOnOff->IsEnabled() && !isTransmitBusy_());
+ }
+ 
+ //-------------------------------------------------------------------------
+diff --git a/test/gui/test_main_window.py b/test/gui/test_main_window.py
+index c707a7085..a145badc3 100644
+--- a/test/gui/test_main_window.py
++++ b/test/gui/test_main_window.py
+@@ -492,7 +492,8 @@ def test_tx_level():
+ def test_rade_version():
+     """Tools > RADE Version: below 10MHz, V1 is on LSB and V2 on USB, so the
+     dial moves to stay on the same signal, and each version keeps its own TX
+-    attenuation. It can't be changed while running."""
++    attenuation. While running, changing it restarts the modem in place:
++    FreeDV keeps running."""
+     v1, v2 = ["Tools/RADE Version/RADE V%d" % version for version in (1, 2)]
+ 
+     def saved(app, key):
+@@ -525,11 +526,21 @@ def test_rade_version():
+                 app.click("main.btnTxLevelDecrBig")
+ 
+                 start_modem(app)
+-                for item in (v1, v2):
+-                    check_equal(app.menu_enabled(item), False, item + " enabled while running")
+                 app.wait_until(lambda: "Starting RADEV1" in app.log(), 5, "V1 to be started")
++
++                # Changed while running: the modem restarts in the other
++                # version, and FreeDV stays running.
++                app.wait_until(lambda: app.menu_enabled(v2), 5, "the version to be changeable while running")
++                app.menu(v2)
++                app.wait_until(lambda: "Starting RADEV2" in app.log(), 10, "V2 to be started while running")
++                app.wait_until(lambda: app.get("main.btnOnOff")["enabled"], description="the restart to finish")
++                check(app.state()["running"], "FreeDV is not running after changing version while running")
++                check_equal(app.menu_checked(v2), True, "RADE V2 checked after changing while running")
++                app.menu(v1)
++                app.wait_until(lambda: app.log().count("Starting RADEV1") >= 2, 10, "V1 to be started again while running")
++                app.wait_until(lambda: app.get("main.btnOnOff")["enabled"], description="the restart to finish")
++                check(app.state()["running"], "FreeDV is not running after changing back while running")
+                 stop_modem(app)
+-                app.wait_until(lambda: app.menu_enabled(v2), 5, "the version to be changeable once stopped")
+ 
+                 app.menu(v2)
+                 check_version(app, 2, shown[1], 7177000, "-1.0dB")
