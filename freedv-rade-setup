@@ -2732,6 +2732,16 @@ else
 fi
 export FREEDV_RADE FREEDV_DUAL=$DUAL
 
+# A FreeDV with its own transmit filter (Tools > TX Filter, built in) needs
+# no add-on filter: FDV_TX_out goes straight to the radio, through a copy
+# of the links made for this run (see bypass_bpf_links). The saved links
+# keep the add-on filter, for builds without one of their own.
+BUILTIN_BPF=0
+if grep -qa 'TX filter: 1k (981-1956Hz)' "$FREEDV_BIN" 2>/dev/null; then
+    BUILTIN_BPF=1
+    BPF=none
+fi
+
 # The filter to start with: Fdv-bpf-1k for RADE V2, Fdv-bpf for V1. Its
 # PipeWire node is named after the program; the links file calls it Fdv-bpf
 # either way. The other one is loaded as well, not connected (PipeWire
@@ -3003,6 +3013,24 @@ fix_bpf_ports() {
     ((stereo)) && echo "(Band-pass filter has stereo ports here - linking them)"
 }
 
+# For a FreeDV with its own filter: a copy of the links for this run with
+# the add-on filter left out, whatever fed it linked to whatever it fed.
+BYPASS_LINKS=""
+bypass_bpf_links() {
+    ((BUILTIN_BPF)) && grep -q "Fdv-bpf:" "$LINKS" || return
+    local f
+    f=$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/freedv-links.XXXXXX") || return
+    awk '$2 ~ /^Fdv-bpf:input_/  { ins[++ni] = $1; next }
+         $1 ~ /^Fdv-bpf:output_/ { outs[++no] = $2; next }
+         { print }
+         END { for (i = 1; i <= ni; i++) for (j = 1; j <= no; j++) print ins[i], outs[j] }' "$LINKS" > "$f"
+    BYPASS_LINKS=$(grep -vxF -f "$LINKS" "$f")
+    [[ -n $RUN_LINKS && $RUN_LINKS != "$f" ]] && rm -f "$RUN_LINKS"
+    RUN_LINKS=$f
+    LINKS=$f
+    echo "Band-pass filter: FreeDV's own (Tools > TX Filter)"
+}
+
 # Save the links in place now between this radio's nodes and FreeDV's sinks
 # (not FreeDV's own links, which it makes itself) as this radio's links
 save_links() {
@@ -3015,6 +3043,12 @@ save_links() {
         [[ -n $BPF_SPARE && ( ${a%%:*} == "${BPF_SPARE##*/}" || ${b%%:*} == "${BPF_SPARE##*/}" ) ]] && continue
         [[ $nodes == *" ${a%%:*} "* || $nodes == *" ${b%%:*} "* ]] && echo "$a $b"
     done < <(current_links) | sed "s/^$BPF_NODE:/Fdv-bpf:/; s/ $BPF_NODE:/ Fdv-bpf:/" > "$f.new"
+    # With FreeDV's own filter, the links straight to the radio are only
+    # for this run: the add-on filter's links are kept for other builds.
+    if [[ -n $BYPASS_LINKS ]]; then
+        { grep -vxF -f <(printf '%s\n' "$BYPASS_LINKS") "$f.new"; grep "Fdv-bpf:" "$f"; } > "$f.new2"
+        mv "$f.new2" "$f.new"
+    fi
     if ! grep -q . "$f.new"; then
         echo "No links found - nothing saved."
         rm -f "$f.new"
@@ -3211,6 +3245,7 @@ start_app
 # waiting for a missing sound card can take a while
 ((TEST)) || echo "Starting FreeDV..."
 fix_bpf_ports
+bypass_bpf_links
 wait_for_nodes
 check_cards
 echo "Setting up links"
